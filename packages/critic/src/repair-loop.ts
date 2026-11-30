@@ -1,3 +1,4 @@
+import { promises as fs } from "node:fs";
 import type { SceneDoc } from "@motion-mcp/scene-graph";
 import { autoFixScene } from "./autofix.js";
 import { critiqueScene } from "./render.js";
@@ -18,6 +19,8 @@ export interface RepairLoopOptions extends Omit<import("./render.js").CritiqueOp
   judge?: import("./render.js").CritiqueOptions["judge"];
   /** Test seam: replace the whole critique pass. */
   critiqueFn?: (doc: SceneDoc) => Promise<MotionCritique>;
+  /** Optional ledger path (JSONL format) to record each verification round. */
+  ledgerPath?: string;
 }
 
 export interface RepairLoopResult {
@@ -56,6 +59,19 @@ export async function runRepairLoop(
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const report = await critiqueFn(current);
     attempts.push({ attempt, report, fixesApplied: [...totalFixes] });
+
+    if (options.ledgerPath) {
+      const entry = {
+        timestamp: new Date().toISOString(),
+        attempt,
+        score: report.score,
+        ok: report.ok,
+        fixesApplied: [...totalFixes],
+        summary: report.summary
+      };
+      await fs.appendFile(options.ledgerPath, JSON.stringify(entry) + "\n", "utf8");
+    }
+
     if (report.ok && report.score >= rubric.scoring.passThreshold) {
       return done(current, report, attempts, totalFixes, true);
     }

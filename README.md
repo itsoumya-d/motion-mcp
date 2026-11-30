@@ -467,6 +467,35 @@ The critic's scoring contract lives in an **editable rubric file**, not hardcode
 }
 ```
 
+#### Rubric Scoring Table
+
+The scoring engine evaluates candidate motion against the criteria declared in `rubric.json`:
+
+| Check ID | Severity | Weight / Penalty | Threshold | Rule Description |
+|---|---|---|---|---|
+| `clip-exists` | fail | −25 | 100 | Artboards must contain at least one valid animation clip |
+| `keys-sorted` | fail | −25 | 100 | Keyframe timestamps must be strictly monotonic (`t_{n} \le t_{n+1}`) |
+| `value-bounds` | fail | −25 | 100 | Opacity in [0,1], scale in [0.05, 5], rotation in [−1080°, 1080°] |
+| `loop-seam` | warn | −8 | 92 | Start and end keyframes of looping clips must match without visual pop |
+| `duration-sane` | fail | −25 | 100 | Clip duration must be positive and bounded within sane range |
+| `track-span` | warn | −8 | 92 | Track keyframe spans must not exceed total clip duration |
+| `micro-jitter` | warn | −8 | 92 | Flags high-frequency alternating oscillations below visual perception |
+| `reduced-motion` | warn | −8 | 92 | Ensures reduced-motion fallback states exist for accessibility |
+| `render-static` | fail | −25 | 100 | Guards against motionless animations where parts do not visually update |
+| `render-blank` | fail | −25 | 100 | Guards against transparent or unrendered artboards |
+| `easing-mechanical` | warn | −8 | 92 | Flags linear interpolation on primary motion segments > 120ms |
+| `velocity-discontinuity` | warn | −8 | 92 | Flags velocity jump ratios > 6 across consecutive segments |
+| `judge-aliveness` | fail | −25 | 55 | Vision judge aliveness score must meet threshold (default: 55) |
+
+#### Before / After Verify-and-Repair Example
+
+```bash
+# Initial evaluation of broken fixture (score: 34/100, FAILED):
+# Attempt 1: 2 blocking failures (keys-sorted, value-bounds), 2 warnings (loop-seam) -> Score: 34
+# Repair Round 1: Applied fixes: sorted keys, clamped opacity [0, 1], loop wrap key, linear easing rewrite
+# Attempt 2: All motion-quality checks passed -> Score: 100/100 (PASSED)
+```
+
 New verification tools on top of `review_animation`:
 
 | Tool | Purpose |

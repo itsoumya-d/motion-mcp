@@ -157,7 +157,12 @@ function mergeSection(base: Record<string, unknown>, override: Record<string, un
 export async function loadRubric(projectRoot?: string, explicitPath?: string): Promise<MotionRubric> {
   const candidatePaths: string[] = [];
   if (explicitPath) candidatePaths.push(path.resolve(explicitPath));
-  if (projectRoot) candidatePaths.push(path.join(projectRoot, ".motion-mcp", "rubric.json"));
+  if (projectRoot) {
+    candidatePaths.push(path.join(projectRoot, "rubric.json"));
+    candidatePaths.push(path.join(projectRoot, ".motion-mcp", "rubric.json"));
+  }
+  candidatePaths.push(path.resolve("rubric.json"));
+  candidatePaths.push(path.resolve(".motion-mcp", "rubric.json"));
   for (const candidate of candidatePaths) {
     let raw: string;
     try {
