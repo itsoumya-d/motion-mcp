@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "scoring": {
+    "failPenalty": 25,
+    "warnPenalty": 8,
+    "passThreshold": 100
+  },
+  "checks": {
+    "clip-exists": { "enabled": true, "severity": "fail", "weight": 25, "threshold": 100 },
+    "keys-sorted": { "enabled": true, "severity": "fail", "weight": 25, "threshold": 100 },
+    "value-bounds": { "enabled": true, "severity": "fail", "weight": 25, "threshold": 100 },
+    "loop-seam": { "enabled": true, "severity": "warn", "weight": 8, "threshold": 92 },
+    "duration-sane": { "enabled": true, "severity": "fail", "weight": 25, "threshold": 100 },
+    "track-span": { "enabled": true, "severity": "warn", "weight": 8, "threshold": 92 },
+    "micro-jitter": { "enabled": true, "severity": "warn", "weight": 8, "threshold": 92 },
+    "reduced-motion": { "enabled": true, "severity": "warn", "weight": 8, "threshold": 92 },
+    "render-static": { "enabled": true, "severity": "fail", "weight": 25, "threshold": 100 },
+    "render-blank": { "enabled": true, "severity": "fail", "weight": 25, "threshold": 100 },
+    "easing-mechanical": { "enabled": true, "severity": "warn", "weight": 8, "threshold": 92 },
+    "velocity-discontinuity": { "enabled": true, "severity": "warn", "weight": 8, "threshold": 92 },
+    "judge-aliveness": { "enabled": true, "severity": "fail", "weight": 25, "threshold": 55 }
+  },
+  "bounds": [
+    { "property": "^opacity$", "min": 0, "max": 1, "label": "opacity must stay within [0, 1]" },
+    { "property": "^(scale|scaleX|scaleY)$", "min": 0.05, "max": 5, "label": "scale should stay within [0.05, 5]" },
+    { "property": "^rotate$", "min": -1080, "max": 1080, "label": "rotation beyond ±1080° is almost always a bug" },
+    { "property": "^(translateX|translateY|x|y)$", "min": -20000, "max": 20000, "label": "translation far outside any artboard" }
+  ],
+  "curveLint": {
+    "primaryProperties": ["^(scale|scaleX|scaleY)$", "^(translateX|translateY)$", "^rotate$"],
+    "linearEasingMinSpanMs": 120,
+    "easingMechanicalSeverity": "warn",
+    "velocityJumpRatio": 6,
+    "velocityDiscontinuitySeverity": "warn"
+  },
+  "render": { "maxFrames": 6, "staticDiffEpsilon": 0.05 },
+  "judge": { "provider": "mock", "alivenessThreshold": 55, "weight": 1 },
+  "repair": { "maxAttempts": 3, "allowedFixes": ["sort-keys", "clamp-bounds", "loop-wrap", "rewrite-linear-easing"] }
+}
