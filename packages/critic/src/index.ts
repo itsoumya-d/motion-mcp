@@ -45,3 +45,15 @@ export type {
   ComponentSpec,
   ComponentTargetSizeSpec
 } from "./a11y-audit.js";
+export {
+  benchmarkFrameBudget,
+  evaluateFrameBudget,
+  FrameBudgetValidationError,
+  FrameStabilityDependencyError
+} from "./frame-budget-audit.js";
+export type {
+  FrameBenchmarkResult,
+  FrameBudgetReport,
+  FrameTimingSample,
+  MobilePlatformTarget
+} from "./frame-budget-audit.js";
