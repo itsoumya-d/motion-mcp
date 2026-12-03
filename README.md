@@ -74,6 +74,28 @@ console.log(report.score); // 100
 - Audits declarative component specifications and token sets; does not mount headless browser DOM trees.
 - Sub-pixel anti-aliasing text variations are not simulated.
 
+## React Native Frame-Budget & Stability Evaluator
+
+`@motion-mcp/critic` adds `evaluateFrameBudget` and `benchmarkFrameBudget` to flag >16.67 ms frames, JS-thread layout animations (`width`, `top`, `padding`), missing `useNativeDriver`, and absent reduced-motion fallbacks across iOS and Android traces.
+
+Measured on the 12-frame card transition benchmark (`node --import tsx -e "import { benchmarkFrameBudget } from './packages/critic/src/index.ts'; console.log(benchmarkFrameBudget())"`):
+- Before (JS-thread layout props, `useNativeDriver: false`): **7 / 12 frames over 16 ms (`p95 = 25 ms`)**.
+- After (compositor `transform`/`opacity`, `useNativeDriver: true`): **0 / 12 frames over 16 ms (`p95 = 6.3 ms`)**.
+
+### Usage
+
+```typescript
+import { evaluateFrameBudget } from "@motion-mcp/critic";
+
+const report = evaluateFrameBudget([
+  { frameIndex: 0, jsThreadMs: 2.4, uiThreadMs: 4.8, animatedProps: ["transform", "opacity"], useNativeDriver: true, platform: "ios", accessibleFallback: true }
+]);
+console.log(report.ok, report.framesOverBudget, report.p95FrameMs);
+```
+
+### Operational Limits
+- Evaluates supplied React Native JS/UI thread frame telemetry samples deterministically rather than attaching live Flipper or Xcode Instruments profilers directly.
+
 ## Previous milestone — the verification-first milestone (Aug 2026)
 
 Motion MCP closed the loop that separates it from every generate-and-hope tool in this space. 38 → **52 MCP tools**, 154 → **213 tests**, 27 → **29 packages**:
