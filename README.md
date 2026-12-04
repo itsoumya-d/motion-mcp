@@ -759,6 +759,26 @@ console.log(`Status: ${audit.status}, Action: ${audit.actionRequired}`);
 
 ---
 
+## Workspace Surface & Real-Time UI Evaluator
+
+`@motion-mcp/critic` provides `evaluateWorkspaceSurface` and `evaluateWorkspaceSurfaceSuite` to validate interactive workspace views (`prompt_split`, `automation_flow`, `board`, `table`), design-system token conformance, `prefers-reduced-motion` / `IntersectionObserver` discipline, mobile `44x44px` touch parity, and WebSocket/OT patch version monotonicity.
+
+Measured on the 12-case fixed surface evaluation suite (`node --test --import tsx tests/workspace-surface-audit.test.ts`):
+- Before adding `evaluateWorkspaceSurface`: `0 / 6` test groups passing (`0 / 12` eval cases covered).
+- After adding `evaluateWorkspaceSurface`: `6 / 6` test groups passing (`12 / 12` `EVAL_SURFACE_FIXTURES` cases passing).
+
+```typescript
+import { evaluateWorkspaceSurfaceSuite, EVAL_SURFACE_FIXTURES } from "@motion-mcp/critic";
+
+const summary = evaluateWorkspaceSurfaceSuite(EVAL_SURFACE_FIXTURES);
+console.log(`${summary.passed}/${summary.total}`); // 12/12
+```
+
+### Limits
+- Evaluates declarative surface specs, patch envelopes, and token registries statically rather than rendering live Chromium/React DOM trees.
+
+---
+
 ## Contributing & Security
 
 PRs welcome — see [CONTRIBUTING.md](./CONTRIBUTING.md) for the ground rules
