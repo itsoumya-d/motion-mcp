@@ -57,3 +57,21 @@ export type {
   FrameTimingSample,
   MobilePlatformTarget
 } from "./frame-budget-audit.js";
+export {
+  EVAL_SURFACE_FIXTURES,
+  evaluateWorkspaceSurface,
+  evaluateWorkspaceSurfaceSuite,
+  SurfaceDependencyError,
+  SurfaceSpecValidationError
+} from "./workspace-surface-audit.js";
+export type {
+  InteractiveTargetSpec,
+  RealtimePatchSample,
+  SurfacePlatform,
+  SurfaceViewMode,
+  SurfaceViolation,
+  WorkspaceSurfaceEvalFixture,
+  WorkspaceSurfaceEvalSummary,
+  WorkspaceSurfaceReport,
+  WorkspaceSurfaceSpec
+} from "./workspace-surface-audit.js";
