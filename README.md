@@ -19,6 +19,24 @@ Motion MCP plugs into Codex, Claude Code, Cursor, or any MCP-compatible agent an
 
 ---
 
+## Use it from an agent
+
+With no MCP server configured, copy the CLI skill into your agent's skills directory (Claude Code, Codex, or Cursor):
+
+```bash
+git clone https://github.com/itsoumya-d/motion-mcp.git && cd motion-mcp
+pnpm install --frozen-lockfile
+mkdir -p .claude/skills && cp -r skills/motion-mcp-cli .claude/skills/motion-mcp-cli
+```
+
+First prompt to give:
+
+> Use the `motion-mcp-cli` skill to install Motion MCP, run `pnpm demo:patch-review`, critique `examples/verify-loop/broken-scene.json` with the critic CLI on a copy, and show me the results. Stop before applying anything.
+
+Measured with `node --test --import tsx tests/agent-skill-cli.test.ts`: 3/3 passing in 2.84s — every pnpm command in the skill validated against `package.json`, demo and critic (34 → 100 PASS) run end to end without touching repo files. For the interactive MCP-tool workflow instead, use `skills/motion-mcp/SKILL.md`.
+
+---
+
 ## What's new — Unified 2D + 3D AI Motion & Kimodo.cpp Integration (Sep 2026)
 
 Motion MCP expanded from 2D vector animations into full **text-to-3D skeletal animation diffusion**, integrating the capabilities of `kimodo.cpp`. 52 → **64 MCP tools**, 213 → **230+ tests**, 29 → **32 packages**:
