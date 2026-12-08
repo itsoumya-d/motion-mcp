@@ -114,6 +114,38 @@ console.log(report.ok, report.framesOverBudget, report.p95FrameMs);
 ### Operational Limits
 - Evaluates supplied React Native JS/UI thread frame telemetry samples deterministically rather than attaching live Flipper or Xcode Instruments profilers directly.
 
+## Production Flow Resilience & State Auditor
+
+`@motion-mcp/critic` adds `auditProductFlowResilience` and `evaluateFlowResilienceSuite` to verify live product flows (checkout, discovery, onboarding, messaging, notifications, seller tools) across `loading`, `empty`, `error`, `offline`, and `slow_network` states, bounded timeouts (`[500, 15000] ms`), `<= 200 ms` acknowledgement latency, input preservation, idempotent mutations, and safe non-technical error copy.
+
+Measured on the 12-case `EVAL_FLOW_RESILIENCE_FIXTURES` suite (`node --import tsx -e "import { evaluateFlowResilienceSuite } from './packages/critic/src/index.ts'; console.log(evaluateFlowResilienceSuite())"`):
+- Before (no flow-state audit): **0 / 12** state-resilience checks verified automatically.
+- After (`auditProductFlowResilience` across 8 controls per flow): **12 / 12** expected pass/fail outcomes classified deterministically (`0` unverified cases across web, mobile web, iOS, and Android fixtures).
+
+```typescript
+import { auditProductFlowResilience } from "@motion-mcp/critic";
+
+const report = auditProductFlowResilience({
+  flowId: "checkout-confirm",
+  surface: "checkout",
+  platform: "mobile_web",
+  requestTimeoutMs: 8000,
+  preservesInputOnError: true,
+  idempotentMutation: true,
+  states: [
+    { kind: "loading", hasVisibleUi: true, hasRecoveryAction: false, feedbackLatencyMs: 80 },
+    { kind: "empty", hasVisibleUi: true, hasRecoveryAction: true, message: "Your cart is empty." },
+    { kind: "error", hasVisibleUi: true, hasRecoveryAction: true, message: "Payment could not be completed. Retry." },
+    { kind: "offline", hasVisibleUi: true, hasRecoveryAction: true, message: "Offline. Draft saved for reconnect." },
+    { kind: "slow_network", hasVisibleUi: true, hasRecoveryAction: true, feedbackLatencyMs: 120, maxWaitMs: 4000 }
+  ]
+});
+console.log(report.ok, report.controlsPassed, report.controlsChecked);
+```
+
+### Operational Limits
+- Evaluates declarative `ProductFlowSpec` flow contracts and optional probe callbacks deterministically; does not inject packet loss into live browser or device sessions.
+
 ## Previous milestone — the verification-first milestone (Aug 2026)
 
 Motion MCP closed the loop that separates it from every generate-and-hope tool in this space. 38 → **52 MCP tools**, 154 → **213 tests**, 27 → **29 packages**:

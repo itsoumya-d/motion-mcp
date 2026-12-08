@@ -75,3 +75,21 @@ export type {
   WorkspaceSurfaceReport,
   WorkspaceSurfaceSpec
 } from "./workspace-surface-audit.js";
+export {
+  EVAL_FLOW_RESILIENCE_FIXTURES,
+  FlowResilienceDependencyError,
+  FlowResilienceValidationError,
+  auditProductFlowResilience,
+  evaluateFlowResilienceSuite
+} from "./flow-resilience-audit.js";
+export type {
+  FlowPlatform,
+  FlowResilienceEvalFixture,
+  FlowResilienceEvalSummary,
+  FlowResilienceReport,
+  FlowResilienceViolation,
+  FlowStateKind,
+  FlowStateSpec,
+  FlowSurface,
+  ProductFlowSpec
+} from "./flow-resilience-audit.js";
