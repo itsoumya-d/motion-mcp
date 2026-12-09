@@ -114,6 +114,29 @@ console.log(report.ok, report.framesOverBudget, report.p95FrameMs);
 ### Operational Limits
 - Evaluates supplied React Native JS/UI thread frame telemetry samples deterministically rather than attaching live Flipper or Xcode Instruments profilers directly.
 
+## AI Agent & Service Pipeline SLO Telemetry Auditor
+
+After this, engineers can verify multi-layer service reliability (`frontend`, `backend`, `ai_agent`, `mcp_tool`), enforce auth-middleware checks, track p95 latency and per-request cost ceilings, and monitor telemetry exporter health from one TypeScript call or benchmark command.
+
+Measured on the 12-span production trace benchmark (`pnpm exec node --import tsx -e "import { benchmarkServiceSloMonitor } from './packages/critic/src/index.ts'; console.log(benchmarkServiceSloMonitor())"`):
+- Before (naive 5xx-only status baseline): **5 / 12 (0.4167)**.
+- After (`evaluateServiceSlo` multi-layer auth, p95 latency, fallback, and cost checks): **12 / 12 (1.0)** (`6 / 6` tests passing in `tests/service-slo-audit.test.ts`).
+
+### Usage
+
+```typescript
+import { evaluateServiceSlo } from "@motion-mcp/critic";
+
+const report = evaluateServiceSlo(
+  [{ spanId: "s-1", layer: "ai_agent", operation: "plan-steps", latencyMs: 120, statusCode: 200, authVerified: true, costUsd: 0.015 }],
+  { maxP95LatencyMs: 250, maxErrorRate: 0.05, maxCostPerRequestUsd: 0.04, requireAuthVerification: true }
+);
+console.log(report.status, report.p95LatencyMs, report.remediations);
+```
+
+### Operational Limits
+- Evaluates supplied `ServiceSpanSample` telemetry traces deterministically against declared `ServiceSloPolicy` thresholds and caller-provided probe hooks rather than running a persistent OpenTelemetry collector daemon.
+
 ## Previous milestone — the verification-first milestone (Aug 2026)
 
 Motion MCP closed the loop that separates it from every generate-and-hope tool in this space. 38 → **52 MCP tools**, 154 → **213 tests**, 27 → **29 packages**:

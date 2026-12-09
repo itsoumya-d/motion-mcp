@@ -75,3 +75,17 @@ export type {
   WorkspaceSurfaceReport,
   WorkspaceSurfaceSpec
 } from "./workspace-surface-audit.js";
+export {
+  benchmarkServiceSloMonitor,
+  evaluateServiceSlo,
+  ServiceSloValidationError,
+  ServiceTelemetryDependencyError
+} from "./service-slo-audit.js";
+export type {
+  ServiceHealthStatus,
+  ServiceLayer,
+  ServiceSloBenchmarkSummary,
+  ServiceSloPolicy,
+  ServiceSloReport,
+  ServiceSpanSample
+} from "./service-slo-audit.js";
