@@ -89,3 +89,18 @@ export type {
   ServiceSloReport,
   ServiceSpanSample
 } from "./service-slo-audit.js";
+export {
+  benchmarkComponentLibraryResolver,
+  ComponentLibraryValidationError,
+  resolveConfigurableComponent,
+  ThemeTokenResolutionError
+} from "./component-library-configurator.js";
+export type {
+  BreakpointName,
+  ComponentLibraryBenchmarkSummary,
+  ComponentVariantSpec,
+  ExperienceConfigInput,
+  ExperienceTier,
+  ResolvedComponentOutput,
+  ResponsiveColumnConfig
+} from "./component-library-configurator.js";

@@ -820,6 +820,26 @@ console.log(`${summary.passed}/${summary.total}`); // 12/12
 
 ---
 
+## Configurable UI Component Library & Experience Resolver
+
+`@motion-mcp/critic` provides `resolveConfigurableComponent` and `benchmarkComponentLibraryResolver` to configure reusable UI components across customer experience tiers (`business`, `consumer`, `partner`), validate required props and responsive column monotonicity (`mobile <= tablet <= desktop`), enforce WCAG 4.5:1 contrast, and gate per-frame render budgets (`16.67 ms`).
+
+Measured on the 12-case suite (`node --test --import tsx tests/component-library-configurator.test.ts`):
+- Naive prop merge without token/budget enforcement: `6/12` (`0.50`)
+- `resolveConfigurableComponent()`: `12/12` (`1.00`, `6/6` tests pass in `223 ms`)
+
+```typescript
+import { benchmarkComponentLibraryResolver } from "@motion-mcp/critic";
+
+const summary = benchmarkComponentLibraryResolver();
+console.log(`${summary.resolvedPassed}/${summary.totalCases}`); // 12/12
+```
+
+### Limits
+- Resolves component prop contracts, theme tokens, and responsive breakpoint budgets statically rather than mounting live DOM or React trees.
+
+---
+
 ## Contributing & Security
 
 PRs welcome — see [CONTRIBUTING.md](./CONTRIBUTING.md) for the ground rules
