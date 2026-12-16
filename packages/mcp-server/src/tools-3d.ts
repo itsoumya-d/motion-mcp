@@ -30,10 +30,11 @@ import { consumeCredits } from "@motion-mcp/credits-ledger";
 import { nowIso, stableId } from "@motion-mcp/shared-types";
 import { writeDiff } from "./internals.js";
 
-// Global 3D Backend Registry
+// Global 3D Backend Registry. getBestAvailable() returns the first available
+// backend in registration order, so real backends are registered before the
+// always-available procedural mock, which stays the fallback.
 const registry = new BackendRegistry();
 const mockBackend = new MockBackend();
-registry.register(mockBackend);
 
 // Try to register kimodo backend if configured
 const kimodoBin = process.env.KIMODO_BIN_PATH || "kimodo";
@@ -47,6 +48,7 @@ if (kimodoModel) {
     })
   );
 }
+registry.register(mockBackend);
 
 function jsonResult(data: unknown) {
   return {

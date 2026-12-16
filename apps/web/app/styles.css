@@ -6,6 +6,7 @@
   --text: #f5f7ff;
   --muted: #aab1c8;
   --accent: #5b7cfa;
+  --accent-strong: #4361ee; /* button fill: 4.69:1 with --text (AA) */
   --warm: #ffcf6b;
 }
 
@@ -77,7 +78,7 @@ h1 {
   min-height: 44px;
   padding: 0 18px;
   border-radius: 8px;
-  background: var(--accent);
+  background: var(--accent-strong);
   font-weight: 700;
 }
 
