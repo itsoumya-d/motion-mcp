@@ -40,7 +40,7 @@ Measured with `node --test --import tsx tests/agent-skill-cli.test.ts`: 3/3 pass
 
 ## What's new — Unified 2D + 3D AI Motion & Kimodo.cpp Integration (Sep 2026)
 
-Motion MCP expanded from 2D vector animations into full **text-to-3D skeletal animation diffusion**, integrating the capabilities of `kimodo.cpp`. 52 → **64 MCP tools**, 213 → **282 tests**, 29 → **32 packages**:
+Motion MCP expanded from 2D vector animations into **text-to-3D skeletal animation**, with `kimodo.cpp` as an optional external diffusion backend. The `kimodo` binary and GGUF weights are not bundled: the bridge shells out to them when `KIMODO_MODEL_PATH` is set, and otherwise every 3D tool uses the deterministic procedural `MockBackend` (no diffusion). The tests exercise the mock and a stub binary, not real kimodo.cpp output. 52 → **64 MCP tools**, 213 → **286 tests**, 29 → **32 packages**:
 
 | Capability | What landed |
 |---|---|
@@ -614,7 +614,7 @@ Each stage also stands alone as its own tool, so agents can compose or override 
 ```bash
 pnpm build         # topological build — run first: tests import workspace packages from their dist/ output
 pnpm typecheck     # strict TS across all 32 packages
-pnpm test          # node --test — 282 tests across 56 test files (+13 Python tests in pipeline/)
+pnpm test          # node --test — 286 tests across 58 test files (+13 Python tests in pipeline/)
 ```
 
 Highlights:
@@ -715,7 +715,7 @@ motion-mcp/
 ├── examples/next-app       # Reference integration with real .motion-mcp artifacts
 ├── pipeline/               # Offline Python bake pipeline (ARDY-ready)
 ├── skills/motion-mcp/      # Canonical 16-step agent workflow
-└── tests/                  # 56 test files incl. conformance harness
+└── tests/                  # 58 test files incl. conformance harness
 ```
 
 ---
