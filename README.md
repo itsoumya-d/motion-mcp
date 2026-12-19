@@ -840,6 +840,14 @@ console.log(`${summary.resolvedPassed}/${summary.totalCases}`); // 12/12
 
 ---
 
+## Factory Monitor Real-Time Motion Overlay (`integrations/factory-monitor`)
+
+Together, `motion-mcp` and `factory-monitor` stream live venue lifecycle and zone counting telemetry over `/healthz`, `/api/v1/lifecycle`, and `/api/v1/zones/{zone_id}/counts` into validated SceneDoc motion overlays with reduced-motion fallbacks (`node --import tsx integrations/factory-monitor/example.ts`, lifting 12-case validation from `4/12` to `12/12`, `6/6` tests passing in `node --test --import tsx tests/factory-monitor-integration.test.ts`).
+
+See [`integrations/factory-monitor/README.md`](./integrations/factory-monitor/README.md) for routes consumed and offline stub limits.
+
+---
+
 ## Contributing & Security
 
 PRs welcome — see [CONTRIBUTING.md](./CONTRIBUTING.md) for the ground rules
