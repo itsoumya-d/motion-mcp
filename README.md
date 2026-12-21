@@ -26,6 +26,7 @@ With no MCP server configured, copy the CLI skill into your agent's skills direc
 ```bash
 git clone https://github.com/itsoumya-d/motion-mcp.git && cd motion-mcp
 pnpm install --frozen-lockfile
+pnpm build
 mkdir -p .claude/skills && cp -r skills/motion-mcp-cli .claude/skills/motion-mcp-cli
 ```
 
@@ -39,7 +40,7 @@ Measured with `node --test --import tsx tests/agent-skill-cli.test.ts`: 3/3 pass
 
 ## What's new — Unified 2D + 3D AI Motion & Kimodo.cpp Integration (Sep 2026)
 
-Motion MCP expanded from 2D vector animations into full **text-to-3D skeletal animation diffusion**, integrating the capabilities of `kimodo.cpp`. 52 → **64 MCP tools**, 213 → **230+ tests**, 29 → **32 packages**:
+Motion MCP expanded from 2D vector animations into **text-to-3D skeletal animation**, with `kimodo.cpp` as an optional external diffusion backend. The `kimodo` binary and GGUF weights are not bundled: the bridge shells out to them when `KIMODO_MODEL_PATH` is set, and otherwise every 3D tool uses the deterministic procedural `MockBackend` (no diffusion). The tests exercise the mock and a stub binary, not real kimodo.cpp output. 52 → **64 MCP tools**, 213 → **286 tests**, 29 → **32 packages**:
 
 | Capability | What landed |
 |---|---|
@@ -476,6 +477,7 @@ Every generated component ships with: reduced-motion handling, semantic labels, 
 | `generate_premium_svg_asset` | QuiverAI structured SVG generation |
 | `generate_svg_asset` / `vectorize_asset` | Direct Quiver calls (image → vector too) |
 | `vectorize_video` | **Video → vector animation** (Anim8's headline, fully local): ffmpeg frames → median-cut palette → contour-traced layered SVG keyframes → temporal reduction → playable flipbook SceneDoc |
+| `motion_to_curves` | Tracked part trajectories (e.g. from `vectorize_video`) → eased per-part translate motion as a playable SceneDoc + animated SVG preview, staged as a diff |
 | `perceive_image` | **Raster perception** (`@motion-mcp/perception-engine`): PNG → quantized connected paint regions → named layered SVG parts → anatomy detection + auto-rigger → commit-free rig proposal |
 | `perceive_3d` | **glTF 2.0 & binary .glb skeleton proposals**: skinned meshes → exact joint hierarchy + per-joint weight stats from JOINTS_0/WEIGHTS_0; unskinned meshes → inferred band chain along the longest axis |
 | `generate_asset_batch` | Up to 64 items, dry-run costing, per-item isolation |
@@ -500,6 +502,7 @@ Every generated component ships with: reduced-motion handling, semantic labels, 
 | `apply_temperament` | **Ensoulment primitive**: preset/axis personality → deterministic timing + easing rewrite (see below) |
 | `render_preview` / `export_asset` | Standalone GIF preview; destination-aware export with format fallback (see below) |
 | `propose_rig` / `motion_docs_search` | Commit-free rig proposals; docs-MCP grounding over the schema + extension contracts |
+| `import_figma_scene` | Figma bridge: snapshot JSON from `apps/figma-bridge` → SceneDoc state machine (frames become states, prototype reactions become transitions), staged as a diff |
 | `import_riv` | **Migration engine**: validate any `.riv`, then decode it — artboards, animations, state-machine topology, **path geometry with ARGB fills**, and **keyframed transform tracks** — into renderable SceneDocs. Imported files play immediately via `<motion-scene>` or `capture_gif` |
 | `capture_gif` | Render a SceneDoc state to an animated **GIF** — no browser: headless SVG rasterization + pure-TS GIF89a/LZW encoder |
 | `capture_video` | Same pipeline into **MP4 (H.264)** or **WebM (VP9)** via system ffmpeg |
@@ -609,9 +612,9 @@ Each stage also stands alone as its own tool, so agents can compose or override 
 ## Quality gates: conformance, goldens, determinism
 
 ```bash
-pnpm test          # node --test — 213 tests across 42 suites
-pnpm typecheck     # strict TS across all 29 packages
-pnpm build         # topological build
+pnpm build         # topological build — run first: tests import workspace packages from their dist/ output
+pnpm typecheck     # strict TS across all 32 packages
+pnpm test          # node --test — 286 tests across 58 test files (+13 Python tests in pipeline/)
 ```
 
 Highlights:
@@ -704,15 +707,15 @@ apply_motion_diff({ diffId })     // writes files + runs project validation
 
 ```text
 motion-mcp/
-├── packages/               # 27 workspace packages (see architecture above)
+├── packages/               # 32 workspace packages (see architecture above)
 ├── apps/
 │   ├── exercise-demo/      # Web studio demo
 │   ├── exercise-mobile/    # Expo shell
 │   └── web/                # Landing page
 ├── examples/next-app       # Reference integration with real .motion-mcp artifacts
 ├── pipeline/               # Offline Python bake pipeline (ARDY-ready)
-├── skills/motion-mcp/      # Canonical 13-step agent workflow
-└── tests/                  # 34 suites incl. conformance harness
+├── skills/motion-mcp/      # Canonical 16-step agent workflow
+└── tests/                  # 58 test files incl. conformance harness
 ```
 
 ---
