@@ -128,7 +128,7 @@ function exitTimeToMs(transition: RiveLikeTransition): number | undefined {
  */
 export function clipFromStateNode(state: MotionStateNode): SceneClip {
   const targets = state.controlledParts.length > 0 ? state.controlledParts : ["*"];
-  const grammar = grammarForStateName(state.name);
+  const grammar = state.loop ? closeLoop(grammarForStateName(state.name)) : grammarForStateName(state.name);
   const tracks: SceneTrack[] = [];
   for (const [partIndex, part] of targets.entries()) {
     for (const template of grammar.tracks) {
@@ -146,7 +146,7 @@ export function clipFromStateNode(state: MotionStateNode): SceneClip {
   return {
     clipId: `clip-${state.stateId}`,
     name: state.name,
-    durationMs: grammar.durationMs ?? 300,
+    durationMs: grammar.durationMs ?? DEFAULT_CLIP_MS,
     loop: Boolean(state.loop),
     tracks
   };
@@ -161,6 +161,27 @@ interface Grammar {
   durationMs?: number;
   staggerMs: number;
   tracks: GrammarTemplate[];
+}
+
+const DEFAULT_CLIP_MS = 300;
+
+/**
+ * One-shot grammars end away from where they start, which pops when a state
+ * loops (e.g. a looping "Loading"). Those tracks play back to their first key.
+ */
+function closeLoop(grammar: Grammar): Grammar {
+  const durationMs = grammar.durationMs ?? DEFAULT_CLIP_MS;
+  const isOpen = ({ keys }: GrammarTemplate): boolean => keys.length > 1 && keys[0]!.value !== keys[keys.length - 1]!.value;
+  if (!grammar.tracks.some(isOpen)) return grammar;
+  return {
+    ...grammar,
+    durationMs: durationMs * 2,
+    tracks: grammar.tracks.map((track) =>
+      isOpen(track)
+        ? { ...track, keys: [...track.keys, { ...track.keys[track.keys.length - 1]!, t: durationMs * 2, value: track.keys[0]!.value }] }
+        : track
+    )
+  };
 }
 
 function grammarForStateName(name: string): Grammar {
@@ -227,6 +248,7 @@ function grammarForStateName(name: string): Grammar {
   }
   if (/active|selected|on/.test(lowered)) {
     return {
+      durationMs: 420,
       staggerMs: 35,
       tracks: [
         { property: "pathLength", keys: [{ t: 0, value: 0 }, { t: 420, value: 1, easing: "easeInOut" }] },
@@ -291,6 +313,12 @@ function sortClip(clip: SceneClip): SceneClip {
 // Emitters map these easings onto native curves; this sampler is the truth.
 // ---------------------------------------------------------------------------
 
+/**
+ * Samples one track at `timeMs`. Keys must be sorted by time, as
+ * validateSceneDoc requires and every compile path guarantees. Unsorted keys
+ * are deliberately not repaired here: exporters and runtimes would still play
+ * them wrong, so hiding the fault in the sampler would only hide it from review.
+ */
 export function sampleSceneTrack(track: SceneTrack, timeMs: number): number | string | number[] {
   const keys = track.keys;
   if (keys.length === 0) return 0;

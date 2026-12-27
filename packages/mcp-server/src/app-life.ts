@@ -11,10 +11,13 @@ import type {
   GeneratedMotionDiff,
   MotionPlanResult
 } from "@motion-mcp/shared-types";
-import { nowIso, stableId } from "@motion-mcp/shared-types";
+import { generatedComponentName, nowIso } from "@motion-mcp/shared-types";
 import {
+  diffIdFor,
   emitForFramework,
   loadOptionalJson,
+  motionTargetFiles,
+  readAssetSource,
   toUnifiedDiff,
   writeDiff
 } from "./internals.js";
@@ -83,7 +86,7 @@ export async function animateAppLife(
     }
     let svgSource: string;
     try {
-      svgSource = await fs.readFile(path.join(root, asset.path), "utf8");
+      svgSource = await readAssetSource(root, asset.path);
     } catch {
       skipped.push({ componentId: asset.id, reason: `asset file missing: ${asset.path}` });
       continue;
@@ -110,6 +113,7 @@ export async function animateAppLife(
   const files: FileChange[] = [];
   const components: AppLifeComponentReport[] = [];
   const intensity = input.intensity ?? "expressive";
+  const targetFiles = await motionTargetFiles(root);
 
   for (const entry of selected) {
     const namedParts = parseSvgTree(entry.svgSource)
@@ -148,7 +152,8 @@ export async function animateAppLife(
         planItem,
         asset: entry.asset,
         options: { trigger: "idle", intensity },
-        scene
+        scene,
+        componentName: generatedComponentName(entry.asset.path, targetFiles)
       })
     );
 
@@ -164,11 +169,12 @@ export async function animateAppLife(
     });
   }
 
-  const diffId = stableId("diff", `app-life:${nowIso()}`);
+  const diffId = diffIdFor({ componentId: "app-life-sweep", framework: "react", files });
   const diff: GeneratedMotionDiff = {
     diffId,
     rootPath: root,
     componentId: "app-life-sweep",
+    componentIds: components.map((component) => component.componentId),
     summary: `Ambient-life sweep: ${components.length} component(s) — idle breathe, hover lift, press squash${intensity !== "expressive" ? ` (${intensity})` : ""}.`,
     framework: "react",
     creditsConsumed: 5 * selected.length,

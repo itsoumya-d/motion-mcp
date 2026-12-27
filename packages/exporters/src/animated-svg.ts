@@ -42,7 +42,7 @@ export function toAnimatedSvg(doc: SceneDoc, options: AnimatedSvgOptions = {}): 
       bindings.push({ selectorAttr: "data-motion-part", selectorValue: "root", tracks: [track], isRoot: true });
       continue;
     }
-    const matches = flat.filter((node) => tokensMatch(track.targetPart, partTokens(node)));
+    const matches = outermostMatches(root, track.targetPart);
     for (const node of matches.slice(0, 8)) {
       const existing = bindings.find((binding) => !binding.isRoot && binding.selectorValue === node.nodeId);
       if (existing) {
@@ -97,7 +97,9 @@ export function toAnimatedSvg(doc: SceneDoc, options: AnimatedSvgOptions = {}): 
       : binding.selectorAttr === "id"
         ? `#${binding.selectorValue}`
         : `[data-motion-part="${binding.selectorValue}"]`;
-    animationRules.push(`${selector} { animation: ${animations.join(", ")}; }`);
+    // Without this a browser scales and turns SVG parts around the canvas corner.
+    const pivot = transformTracks.length > 0 ? " transform-box: fill-box; transform-origin: center;" : "";
+    animationRules.push(`${selector} { animation: ${animations.join(", ")};${pivot} }`);
   });
 
   // Wrap children in the root motion group so "*" tracks have an anchor.
@@ -118,6 +120,12 @@ ${animationRules.join("\n")}
 <g data-motion-root>${inner}</g>
 </svg>
 `;
+}
+
+/** Nodes a part name picks out, leaving out any that sit inside another match: those would move twice. */
+function outermostMatches(node: SvgNodeInfo, targetPart: string): SvgNodeInfo[] {
+  if (tokensMatch(targetPart, partTokens(node))) return [node];
+  return node.children.flatMap((child) => outermostMatches(child, targetPart));
 }
 
 function transformKeyframes(name: string, tracks: SceneTrack[], durationMs: number): string {

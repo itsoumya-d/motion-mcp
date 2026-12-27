@@ -34,21 +34,21 @@ export default function Page() {
             <a href="#billing" className="secondary">Credit model</a>
           </div>
         </div>
-        <div className="panel motion-panel" aria-label="Motion MCP pipeline">
-          <div className="node active"><Sparkles size={18} /> scan</div>
+        <div className="panel motion-panel" role="group" aria-label="Motion MCP pipeline">
+          <div className="node active"><Sparkles size={18} aria-hidden="true" /> scan</div>
           <div className="line" />
-          <div className="node"><Layers3 size={18} /> app motion map</div>
+          <div className="node"><Layers3 size={18} aria-hidden="true" /> app motion map</div>
           <div className="line" />
-          <div className="node"><Layers3 size={18} /> simple or premium svg</div>
+          <div className="node"><Layers3 size={18} aria-hidden="true" /> simple or premium svg</div>
           <div className="line" />
-          <div className="node"><Activity size={18} /> state machine</div>
+          <div className="node"><Activity size={18} aria-hidden="true" /> state machine</div>
         </div>
       </section>
 
       <section id="tools" className="grid">
         {tools.map(([name, description]) => (
           <article key={name} className="card">
-            <Code2 size={20} />
+            <Code2 size={20} aria-hidden="true" />
             <h2>{name}</h2>
             <p>{description}</p>
           </article>
@@ -66,7 +66,7 @@ export default function Page() {
       </section>
 
       <section id="billing" className="billing">
-        <CreditCard size={22} />
+        <CreditCard size={22} aria-hidden="true" />
         <div>
           <h2>Subscriptions plus topups</h2>
           <p>

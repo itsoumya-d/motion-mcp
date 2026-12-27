@@ -1,8 +1,21 @@
 {
   "name": "@motion-mcp/emitter-react-native",
-  "version": "0.1.0",
+  "version": "0.3.1",
+  "description": "Writes Reanimated 3 components from Motion MCP scenes.",
+  "keywords": [
+    "animation",
+    "motion",
+    "mcp",
+    "codex",
+    "claude-code",
+    "react-native",
+    "reanimated"
+  ],
   "license": "Apache-2.0",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {

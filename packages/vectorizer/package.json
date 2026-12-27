@@ -1,8 +1,18 @@
 {
   "name": "@motion-mcp/vectorizer",
-  "version": "0.1.0",
+  "version": "0.3.1",
+  "description": "Traces video frames into layered SVG animation, locally.",
+  "keywords": [
+    "animation",
+    "motion",
+    "mcp",
+    "codex",
+    "claude-code"
+  ],
   "type": "module",
-  "description": "Video-to-vector pipeline: ffmpeg frame extraction, deterministic median-cut quantization, contour tracing into layered SVG, and temporal keyframe reduction into a flipbook SceneDoc.",
+  "engines": {
+    "node": ">=22"
+  },
   "license": "Apache-2.0",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

@@ -34,31 +34,39 @@ import {
   type LoadExternalBuffer
 } from "@motion-mcp/perception-engine";
 import { nowIso, type AssetIndexResult, type AssetInfo } from "@motion-mcp/shared-types";
-import { readDiff } from "./internals.js";
-import { buildAmbientFallbackDoc, loadSceneForAsset } from "./scene-source.js";
+import { componentIdForDiff, readAssetSource } from "./internals.js";
+import { loadStagedScene, resolveScene, type LoadedScene } from "./scene-source.js";
 
 export interface SceneTargetInput {
   diffId?: string;
   componentId?: string;
+  /** A SceneDoc staged under .motion-mcp/, instead of a component. */
+  scenePath?: string;
 }
 
 async function loadSceneForTarget(
   root: string,
   input: SceneTargetInput
-): Promise<{ doc: SceneDoc; base: string; componentId: string }> {
-  let componentId = input.componentId;
-  if (!componentId && input.diffId) {
-    const diff = await readDiff(root, input.diffId);
-    componentId = diff.componentId;
+): Promise<LoadedScene & { componentId: string }> {
+  if (input.scenePath) {
+    return { ...(await loadStagedScene(root, input.scenePath)), componentId: input.componentId ?? input.scenePath };
   }
+  const componentId = input.componentId ?? (input.diffId ? await componentIdForDiff(root, input.diffId) : undefined);
   if (!componentId) {
-    throw new Error("Provide componentId or diffId.");
+    throw new Error("Provide componentId, diffId, or scenePath.");
   }
-  try {
-    return { ...(await loadSceneForAsset(root, componentId)), componentId };
-  } catch {
-    return { ...(await buildAmbientFallbackDoc(root, componentId)), componentId };
+  return { ...(await resolveScene(root, componentId)), componentId };
+}
+
+/** Exports ship pixels, so the placeholder card used to review code must never be one. */
+async function loadArtworkForTarget(root: string, input: SceneTargetInput): Promise<LoadedScene & { componentId: string }> {
+  const loaded = await loadSceneForTarget(root, input);
+  if (loaded.surface === "placeholder") {
+    throw new Error(
+      `${loaded.componentId} is a code component, so there is no artwork to export. Use generate_animation and apply_motion_diff for it, or pass an SVG asset's componentId from scan_assets.`
+    );
   }
+  return loaded;
 }
 
 async function resolveSvgSource(
@@ -70,7 +78,7 @@ async function resolveSvgSource(
     const assets = await loadOptionalAssets(root);
     const asset = assets?.assets.find((candidate) => candidate.id === input.componentId);
     if (asset && asset.type === "svg") {
-      return { svgSource: await fs.readFile(path.join(root, asset.path), "utf8"), assetId: asset.id };
+      return { svgSource: await readAssetSource(root, asset.path), assetId: asset.id };
     }
   }
   throw new Error("Provide raw `svg` source or an indexed SVG `componentId`.");
@@ -111,10 +119,10 @@ export async function autoRepairTool(
   input: SceneTargetInput & { state?: string; maxAttempts?: number }
 ): Promise<unknown> {
   const rubric = await loadRubric(root);
-  const { doc, base } = await loadSceneForTarget(root, input);
+  const { doc, base, defaultState, note } = await loadSceneForTarget(root, input);
   const result = await runRepairLoop(doc, {
     rubric,
-    state: input.state,
+    state: input.state ?? defaultState,
     maxAttempts: input.maxAttempts
   });
 
@@ -144,7 +152,8 @@ export async function autoRepairTool(
     finalScore: result.finalReport.score,
     remainingIssues: result.finalReport.fixes,
     reportPath: path.relative(root, reportPath).split(path.sep).join("/"),
-    repairedDocPath: repairedDocPath ? path.relative(root, repairedDocPath).split(path.sep).join("/") : undefined
+    repairedDocPath: repairedDocPath ? path.relative(root, repairedDocPath).split(path.sep).join("/") : undefined,
+    note
   };
 }
 
@@ -153,10 +162,11 @@ export async function judgeAgainstReferenceTool(
   input: SceneTargetInput & { state?: string; prompt?: string; maxFrames?: number }
 ): Promise<unknown> {
   const rubric = await loadRubric(root);
-  const { doc, base, componentId } = await loadSceneForTarget(root, input);
+  const { doc, base, componentId, defaultState, note } = await loadSceneForTarget(root, input);
   const machine = doc.artboards[0]!.stateMachines[0];
   const stateName =
     input.state ??
+    defaultState ??
     machine?.states.find((candidate) => candidate.stateId === machine.initialStateId)?.name ??
     "play";
   const maxFrames = Math.min(Math.max(input.maxFrames ?? rubric.render.maxFrames, 2), 24);
@@ -174,9 +184,14 @@ export async function judgeAgainstReferenceTool(
     state: stateName,
     scene: base,
     note:
-      verdict.provider === "mock"
-        ? "Deterministic heuristics — set rubric.judge.provider to gemini or claude (with GEMINI_API_KEY / ANTHROPIC_API_KEY) for model-based judging."
-        : undefined
+      [
+        verdict.provider === "mock"
+          ? "Deterministic heuristics — set rubric.judge.provider to gemini or claude (with GEMINI_API_KEY / ANTHROPIC_API_KEY) for model-based judging."
+          : undefined,
+        note
+      ]
+        .filter(Boolean)
+        .join(" ") || undefined
   };
 }
 
@@ -269,7 +284,7 @@ export async function exportAssetTool(
     throw new Error(`Unsupported format "${input.format}". Known: ${EXPORT_FORMATS.join(", ")}.`);
   }
 
-  const { doc, base } = await loadSceneForTarget(root, input);
+  const { doc, base } = await loadArtworkForTarget(root, input);
   const outDir = path.join(root, ".motion-mcp", "exports");
   await fs.mkdir(outDir, { recursive: true });
 
@@ -343,9 +358,9 @@ export async function renderPreviewTool(
   root: string,
   input: SceneTargetInput & { state?: string; maxFrames?: number; width?: number }
 ): Promise<unknown> {
-  const { doc, base } = await loadSceneForTarget(root, input);
+  const { doc, base, defaultState, note } = await loadSceneForTarget(root, input);
   const capture = await captureSceneGif(doc, {
-    state: input.state,
+    state: input.state ?? defaultState,
     maxFrames: Math.min(Math.max(input.maxFrames ?? 10, 2), 24),
     width: input.width
   });
@@ -355,7 +370,8 @@ export async function renderPreviewTool(
     frames: capture.frames,
     width: capture.width,
     height: capture.height,
-    durationMs: capture.durationMs
+    durationMs: capture.durationMs,
+    note
   };
 }
 
@@ -566,7 +582,7 @@ export async function verifyCrossRuntimeTool(
   input: SceneTargetInput & { state?: string; fps?: number }
 ): Promise<unknown> {
   const { verifyExportParity } = await import("@motion-mcp/exporters");
-  const { doc, base } = await loadSceneForTarget(root, input);
+  const { doc, base } = await loadArtworkForTarget(root, input);
   const report = verifyExportParity(doc, { state: input.state, fps: input.fps });
   return {
     ...report,

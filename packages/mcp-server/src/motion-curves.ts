@@ -124,6 +124,7 @@ export async function motionCurvesFromTracks(
     ...asset.semanticLabels,
     `motion-curves:${curves.tracks.length}-tracks`
   ];
+  asset.scenePath = relativeScene;
   await upsertIndexedAsset(root, asset);
 
   // Deterministic per (parts, easing): identical input overwrites its own

@@ -1,8 +1,18 @@
 {
   "name": "@motion-mcp/generation-engine",
-  "version": "0.1.0",
+  "version": "0.3.1",
+  "description": "Builds keyframed scenes from a short motion description, without a model.",
+  "keywords": [
+    "animation",
+    "motion",
+    "mcp",
+    "codex",
+    "claude-code"
+  ],
   "type": "module",
-  "description": "Generation engine: deterministic natural-language motion intent parsing and temperament-driven procedural clip synthesis (overshoot, squash/stretch, secondary motion) into schema-valid SceneDocs.",
+  "engines": {
+    "node": ">=22"
+  },
   "license": "Apache-2.0",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

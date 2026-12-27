@@ -1,8 +1,26 @@
 {
   "name": "@motion-mcp/server",
-  "version": "0.1.0",
+  "version": "0.3.1",
+  "description": "MCP server that lets coding agents write UI animation code, check it for broken motion, and stage it as a diff you approve.",
+  "keywords": [
+    "animation",
+    "motion",
+    "mcp",
+    "codex",
+    "claude-code",
+    "mcp-server",
+    "model-context-protocol",
+    "react",
+    "react-native",
+    "framer-motion",
+    "svg"
+  ],
+  "mcpName": "io.github.itsoumya-d/motion-mcp",
   "license": "Apache-2.0",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "bin": {
     "motion-mcp": "dist/index.js"
   },
@@ -50,7 +68,7 @@
     "@motion-mcp/svg-parser": "workspace:*",
     "@motion-mcp/validator": "workspace:*",
     "@motion-mcp/vectorizer": "workspace:*",
-    "zod": "^3.24.1"
+    "zod": "^4.6.6"
   },
   "repository": {
     "type": "git",

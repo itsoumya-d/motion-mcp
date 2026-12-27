@@ -1,8 +1,13 @@
 name: Release
 
+# Two ways in: push a tag such as v0.3.1, or press "Run workflow" on main, which
+# publishes the version in package.json and makes the tag. Versions that npm
+# already has are skipped, so a failed run can be started again.
+
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 jobs:
   publish:
@@ -13,9 +18,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Which version is this?
+        id: version
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but package.json says $version."
+            exit 1
+          fi
+          if [ "$GITHUB_REF_TYPE" = branch ] && [ "$GITHUB_REF_NAME" != main ]; then
+            echo "::error::Releases are made from main."
+            exit 1
+          fi
+          echo "tag=$version" >> "$GITHUB_OUTPUT"
+
       - uses: pnpm/action-setup@v4
         with:
-          version: 9
+          version: 9.15.0
 
       - uses: actions/setup-node@v4
         with:
@@ -43,4 +62,6 @@ jobs:
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           generate_release_notes: true

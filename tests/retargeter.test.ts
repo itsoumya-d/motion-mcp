@@ -140,3 +140,62 @@ test("retargeter: smoothMotion and blendLoop post-process motion", async () => {
   const looped = blendLoop(motion, 5);
   assert.equal(looped.frames.length, motion.frames.length);
 });
+
+test("retargeter: BVH import reads rotations, channel order, and the joint tree", () => {
+  const motion = bvhToMotionSequence(
+    parseBvh(`HIERARCHY
+ROOT Hips
+{
+  OFFSET 0 0 0
+  CHANNELS 6 Zposition Xposition Yposition Zrotation Xrotation Yrotation
+  JOINT Spine
+  {
+    OFFSET 0 10 0
+    CHANNELS 3 Yrotation Xrotation Zrotation
+    JOINT Head
+    {
+      OFFSET 0 10 0
+      CHANNELS 3 Zrotation Xrotation Yrotation
+      End Site
+      {
+        OFFSET 0 5 0
+      }
+    }
+  }
+}
+MOTION
+Frames: 1
+Frame Time: 0.0333333
+3 1 2 90 0 0 0 90 90 0 0 0
+`)
+  );
+  assert.deepEqual(motion.skeleton.joints.map((joint) => [joint.name, joint.parentIndex]), [["Hips", -1], ["Spine", 0], ["Head", 1]]);
+  const [frame] = motion.frames;
+  assert.deepEqual(frame!.rootTranslation, [1, 2, 3], "positions follow the channel names, not the column order");
+  const near = (actual: readonly number[], expected: number[]): void =>
+    actual.forEach((value, index) => assert.ok(Math.abs(value - expected[index]!) < 1e-6, `${actual} ≈ ${expected}`));
+  const half = Math.SQRT1_2;
+  near(frame!.jointRotations[0]!.quaternion, [0, 0, half, half]);
+  near(frame!.jointRotations[1]!.quaternion, [0.5, -0.5, 0.5, 0.5]); // X(90) then Z(90)
+  near(frame!.jointRotations[2]!.quaternion, [0, 0, 0, 1]);
+});
+
+test("retargeter: a motion survives a BVH round trip", async () => {
+  const motion = await new MockBackend().generate("wave hello", { durationMs: 1000, fps: 30 });
+  const back = bvhToMotionSequence(parseBvh(motionSequenceToBvh(motion)));
+  assert.equal(back.skeleton.joints.length, 22);
+  const parentName = (sequence: typeof motion, name: string): string | undefined =>
+    sequence.skeleton.joints[sequence.skeleton.joints.find((joint) => joint.name === name)!.parentIndex]?.name;
+  assert.equal(parentName(back, "right_elbow"), "right_shoulder");
+  let moved = 0;
+  for (const [index, frame] of motion.frames.entries()) {
+    for (const { jointName, quaternion } of frame.jointRotations) {
+      const copy = back.frames[index]!.jointRotations.find((rotation) => rotation.jointName === jointName)!.quaternion;
+      // q and -q are the same rotation.
+      const dot = Math.abs(quaternion.reduce((sum, value, axis) => sum + value * copy[axis]!, 0));
+      assert.ok(dot > 0.99999, `${jointName} in frame ${index}: ${quaternion} vs ${copy}`);
+      if (Math.abs(quaternion[3]) < 0.99) moved += 1;
+    }
+  }
+  assert.ok(moved > 0, "the clip really rotates joints");
+});

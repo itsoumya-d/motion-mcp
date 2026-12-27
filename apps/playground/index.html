@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>motion-mcp playground: break a pay button, watch the critic repair it</title>
+    <meta
+      name="description"
+      content="Edit the curves of a pay button animation and see motion-mcp score it, repair it and write the code. Everything runs in your browser."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="motion-mcp playground" />
+    <meta property="og:description" content="Break a pay button animation and watch the critic score it, repair it and write the code. Runs in your browser." />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#e8ebed" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111416" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="stylesheet" href="./src/styles.css" />
+    <script type="module" src="./src/main.ts"></script>
+  </head>
+  <body>
+    <a class="skip" href="#playground">Skip to the playground</a>
+
+    <header class="top">
+      <p class="name">motion-mcp <span>playground</span></p>
+      <a class="quiet-link" href="https://github.com/itsoumya-d/motion-mcp">Source on GitHub</a>
+    </header>
+
+    <main>
+      <h1>An MCP server that scores the animation your coding agent writes, repairs what it can, and stages the code as a diff.</h1>
+
+      <noscript>
+        <p class="noscript">
+          The critic runs in your browser, so this page needs JavaScript. The source and docs are on
+          <a href="https://github.com/itsoumya-d/motion-mcp">GitHub</a>.
+        </p>
+      </noscript>
+
+      <p class="sr-only" role="status" id="announcer"></p>
+
+      <div class="frame" id="playground" tabindex="-1">
+        <div class="review">
+          <section class="stage" aria-label="Preview">
+            <div class="figures" id="figures">
+              <figure id="figure-before" hidden>
+                <div class="art" id="art-before"></div>
+                <figcaption><span>Before</span> <span class="num" id="caption-before"></span></figcaption>
+              </figure>
+              <figure id="figure-after">
+                <div class="art" id="art-after"></div>
+                <figcaption><span id="label-after">Pay button, broken on purpose</span> <span class="num" id="caption-after"></span></figcaption>
+              </figure>
+            </div>
+            <div class="transport">
+              <button type="button" class="play" id="play">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path id="play-icon" d="" /></svg>
+                <span id="play-label">Play</span>
+              </button>
+              <span class="num clock" id="clock" aria-hidden="true">0.00 s</span>
+              <label class="speed">
+                <span>Speed</span>
+                <select id="speed">
+                  <option value="1">1×</option>
+                  <option value="0.5">½×</option>
+                  <option value="0.25">¼×</option>
+                </select>
+              </label>
+              <span class="slowed" id="slowed" hidden>Slowed down to stay under three flashes a second</span>
+              <div class="segmented" id="compare" role="group" aria-label="Which version to show" hidden>
+                <button type="button" id="show-before" aria-pressed="false">Before</button>
+                <button type="button" id="show-after" aria-pressed="true">After</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="critic" aria-labelledby="critic-heading">
+            <h2 class="sr-only" id="critic-heading">Critic</h2>
+            <div class="score-row">
+              <p class="score" id="score"><span class="num" id="score-value">–</span><span class="of">of 100</span></p>
+              <button type="button" class="primary" id="repair">Repair</button>
+            </div>
+            <p class="verdict" id="verdict"></p>
+            <div class="deductions" id="deductions" aria-hidden="true"></div>
+            <ol class="findings" id="findings" aria-label="Findings"></ol>
+            <div class="ledger" id="ledger" hidden></div>
+          </section>
+        </div>
+
+        <section class="breaks" aria-labelledby="breaks-heading">
+          <h2 id="breaks-heading">Break it like an agent would</h2>
+          <div class="break-buttons" id="breaks"></div>
+          <button type="button" class="reset" id="reset">Reset</button>
+        </section>
+
+        <section class="bench" aria-label="Curves and code">
+          <div class="tabs" role="tablist" aria-label="Curves and code">
+            <button type="button" role="tab" id="tab-curves" aria-controls="panel-curves" aria-selected="true">Curves</button>
+            <button type="button" role="tab" id="tab-code" aria-controls="panel-code" aria-selected="false" tabindex="-1">Code</button>
+          </div>
+          <p class="legend" id="legend" hidden>Dashed line: before the repair</p>
+
+          <div role="tabpanel" id="panel-curves" aria-labelledby="tab-curves">
+            <div class="ruler lane-grid">
+              <label class="lane-head" for="scrub">Playhead</label>
+              <div class="plot-column">
+                <div class="ticks num" id="ticks" aria-hidden="true"></div>
+                <input type="range" id="scrub" min="0" max="1200" step="10" value="0" />
+              </div>
+            </div>
+            <div id="lanes"></div>
+            <div class="inspector" id="inspector" role="group" aria-labelledby="inspector-title">
+              <p class="inspector-title" id="inspector-title"></p>
+              <label>Time <span class="field"><input class="num" type="number" id="key-time" min="0" step="10" inputmode="numeric" /> ms</span></label>
+              <label>Value <span class="field"><input class="num" type="number" id="key-value" inputmode="decimal" /> <span id="key-unit"></span></span></label>
+              <label>Easing into it <select id="key-easing"></select></label>
+              <p class="hint" id="key-hint">
+                Drag a key, or focus one and use the arrow keys. Hold Shift for bigger steps. Drag a key past its neighbour to put the track out of order.
+              </p>
+            </div>
+          </div>
+
+          <div role="tabpanel" id="panel-code" aria-labelledby="tab-code" hidden>
+            <div class="code-bar">
+              <div class="segmented" id="targets" role="group" aria-label="Framework"></div>
+              <button type="button" class="copy" id="copy-code">Copy file</button>
+            </div>
+            <div class="files" id="files" role="group" aria-label="Files"></div>
+            <p class="code-note" id="code-note"></p>
+            <pre id="code" tabindex="0" role="region" aria-label="Generated code"><code id="code-text"></code></pre>
+          </div>
+        </section>
+      </div>
+
+      <section class="setup" aria-labelledby="setup-heading">
+        <h2 id="setup-heading">Use it with your agent</h2>
+        <dl id="setup"></dl>
+        <p>
+          <a href="https://github.com/itsoumya-d/motion-mcp">github.com/itsoumya-d/motion-mcp</a> has the source, the docs and the full list of tools. Apache-2.0.
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      <p>
+        This page runs the critic’s structural checks, its repair loop and the code emitters in your browser, from the same packages the MCP server uses. The server
+        also renders frames to catch blank or static output, and it can use a vision model as a judge. Neither happens here.
+      </p>
+      <p>The page sends nothing anywhere: no analytics, no cookies, no outside fonts. Its content security policy blocks outgoing connections.</p>
+    </footer>
+  </body>
+</html>

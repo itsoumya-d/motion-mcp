@@ -48,11 +48,32 @@ export function ensureImport(source: string, specifier: string, symbols: string[
     return { content: source, changed: false, notes: ["imports already satisfied"] };
   }
   const insertionPoint = imports[specifier]?.lastImportEnd ?? Object.values(imports).at(-1)?.lastImportEnd ?? 0;
-  const line = `import { ${missing.join(", ")} } from "${specifier}";`;
-  const at = insertionPoint === 0 ? 0 : endOfLine(source, insertionPoint);
-  const content = `${source.slice(0, at)}${source.length > 0 && at > 0 ? "\n" : ""}${line}${source.slice(at)}`;
+  const line = `import { ${missing.join(", ")} } from ${JSON.stringify(specifier)};`;
+  // "use client" only counts as the first statement, so an import goes after it.
+  const after = insertionPoint || endOfDirectives(sourceFile);
+  const at = after === 0 ? 0 : endOfLine(source, after);
+  const content = `${source.slice(0, at)}${at > 0 ? "\n" : ""}${line}${at === 0 && source.length > 0 ? "\n" : ""}${source.slice(at)}`;
   notes.push(`added import of ${missing.join(", ")} from "${specifier}"`);
   return { content, changed: true, notes };
+}
+
+function endOfDirectives(sourceFile: ts.SourceFile): number {
+  let end = 0;
+  for (const statement of sourceFile.statements) {
+    if (!ts.isExpressionStatement(statement) || !ts.isStringLiteral(statement.expression)) break;
+    end = statement.end;
+  }
+  return end;
+}
+
+/** Syntax errors in a TSX source, for refusing a text patch that broke the file. */
+export function syntaxErrors(source: string): string[] {
+  const { diagnostics } = ts.transpileModule(source, {
+    fileName: "patch.tsx",
+    reportDiagnostics: true,
+    compilerOptions: { jsx: ts.JsxEmit.Preserve, target: ts.ScriptTarget.Latest }
+  });
+  return (diagnostics ?? []).map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, " "));
 }
 
 /** True when the file already renders <Component somewhere. */

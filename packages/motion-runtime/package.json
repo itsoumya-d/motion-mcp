@@ -1,8 +1,18 @@
 {
   "name": "@motion-mcp/motion-runtime",
-  "version": "0.1.0",
+  "version": "0.3.1",
+  "description": "Dependency-free skeletal clip player with crossfades and rep counting.",
+  "keywords": [
+    "animation",
+    "motion",
+    "mcp",
+    "codex",
+    "claude-code"
+  ],
   "type": "module",
-  "description": "Renderer-agnostic motion clip runtime: humanoid skeleton spec, keyframed clips, crossfading player, exercise state machine, and rep counting. Runs on any GPU or CPU.",
+  "engines": {
+    "node": ">=22"
+  },
   "license": "Apache-2.0",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

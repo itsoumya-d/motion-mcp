@@ -3,7 +3,7 @@ import test from "node:test";
 import { compileExperienceToScene } from "../packages/scene-graph/src/index.ts";
 import type { SceneDoc } from "../packages/scene-graph/src/index.ts";
 import { toAnimatedSvg, toLottie } from "../packages/exporters/src/index.ts";
-import { pathToBezier } from "../packages/exporters/src/path-bezier.ts";
+import { pathToBezier } from "../packages/svg-parser/src/index.ts";
 import type {
   MotionPlanItem,
   PageStateMachineExperience

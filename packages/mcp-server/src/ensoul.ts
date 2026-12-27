@@ -8,7 +8,7 @@ import { proposeRigFromGltf, proposeRigFromImage } from "@motion-mcp/perception-
 import { flattenSvgNodes, parseSvgTree } from "@motion-mcp/svg-parser";
 import { analyzeSceneMotion, lintCurves, loadRubric, runRepairLoop } from "@motion-mcp/critic";
 import { nowIso } from "@motion-mcp/shared-types";
-import { loadOptionalJson } from "./internals.js";
+import { loadOptionalJson, readAssetSource } from "./internals.js";
 import { ensoulRequestKey, loadPriorResult, recordResult } from "./idempotency.js";
 
 export interface EnsoulInput {
@@ -276,7 +276,7 @@ async function resolveSvg(root: string, input: { svg?: string; componentId?: str
   if (!asset || asset.type !== "svg") {
     throw new Error(`No indexed SVG asset ${input.componentId}. Run scan_assets first or pass raw svg.`);
   }
-  return fs.readFile(path.join(root, asset.path), "utf8");
+  return readAssetSource(root, asset.path);
 }
 
 function deriveSvgParts(svgSource: string): string[] {

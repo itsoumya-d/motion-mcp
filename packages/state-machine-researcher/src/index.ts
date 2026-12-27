@@ -83,7 +83,7 @@ export async function researchStateMachineExperience(
   const surfaces = await buildPageSurfaces(root, scan, context);
   const pages = surfaces.map((surface) => buildPageExperience(surface, context, input.brief));
   const result: StateMachineExperienceResult = {
-    experienceId: stableId("smexp", `${root}:${input.brief ?? ""}:${nowIso()}`),
+    experienceId: stableId("smexp", `${root}:${input.brief ?? ""}`),
     rootPath: root,
     pages,
     summary: {
@@ -777,6 +777,7 @@ function bindingsForSurface(surface: PageSurface, viewModel: MotionViewModel): M
     property: property.name,
     targetPart: targetFor(property),
     source: property.source,
+    type: property.type,
     description: `${property.name} binds ${surface.name} app data to ${targetFor(property)}.`
   }));
 }

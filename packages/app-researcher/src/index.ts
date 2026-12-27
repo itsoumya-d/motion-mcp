@@ -56,7 +56,7 @@ export async function researchAppMotion(input: ResearchAppMotionInput): Promise<
   const screens = buildScreens(scan);
   const flows = buildFlows(screens);
   const context: AppMotionContext = {
-    contextId: stableId("appctx", `${root}:${input.brief ?? ""}:${nowIso()}`),
+    contextId: stableId("appctx", `${root}:${input.brief ?? ""}`),
     rootPath: root,
     framework: scan.framework,
     frameworks: scan.frameworks,
@@ -210,7 +210,7 @@ function buildMotionMap(
     .slice(0, Math.max(3, context.flows.length * 3));
 
   return {
-    mapId: stableId("motionmap", `${root}:${brief ?? ""}:${nowIso()}`),
+    mapId: stableId("motionmap", `${root}:${brief ?? ""}`),
     rootPath: root,
     opportunities,
     totalEstimatedCredits: opportunities.reduce((sum, item) => sum + item.credits, 0),

@@ -1,10 +1,10 @@
 # Tool reference
 
-All **52 tools** are served over stdio (default) and, when
+All **64 tools** are served over stdio (default) and, when
 `MOTION_MCP_HTTP_PORT` is set, through the HTTP tool bridge
 (`POST /tool/<name>`, bearer-authenticated when `MOTION_MCP_HTTP_TOKEN` is
 configured). Descriptions below are extracted verbatim from the registered
-schemas in `packages/mcp-server/src/index.ts`.
+schemas in `packages/mcp-server/src/index.ts` and `tools-3d.ts`.
 
 Every mutating tool stages a reviewable diff; nothing touches your project
 until you call `apply_motion_diff`. See
@@ -55,6 +55,26 @@ until you call `apply_motion_diff`. See
 | `rig_asset` | Auto-rig an indexed SVG asset (or raw SVG) into a SceneDoc character rig: bones from detected anatomy, an eye look-at IK chain, and ambient secondary motion (breathe/blink/sway/spring). Every asset receives life — species schemas cover bipeds, birds, quadrupeds, insects, vehicles, and a universal blob fallback. |
 | `list_rig_capabilities` | List every species schema the auto-rigger supports (expected parts and resolvable actions per species), including the universal blob fallback that guarantees any SVG can breathe and wobble. |
 
+## 3D motion
+
+These work on skeletal motion in the SMPL-X22 joint layout. Without [kimodo.cpp](./handbook.md) installed, motion
+from a prompt comes from a small set of procedural moves, and the receipt says so.
+
+| Tool | What it does |
+|---|---|
+| `generate_3d_motion` | Generate 3D skeletal motion from a text prompt. Uses kimodo.cpp when it is installed and configured, and otherwise a small set of procedural moves; the receipt names which one ran. Returns SMPL-X22 joint rotations that can be retargeted to a humanoid rig. |
+| `list_3d_backends` | List all registered 3D motion backends, their availability, and technical capabilities. |
+| `list_3d_models` | List motion model weights found in local storage and in the configured backends. None are bundled. |
+| `retarget_motion` | Retarget SMPL-X skeletal motion to a target rig (e.g. Mixamo, Unreal Mannequin, Unity Humanoid, or custom). |
+| `export_3d_animation` | Export generated 3D skeletal motion to BVH, React Three Fiber, Three.js, or Unity formats. |
+| `import_bvh` | Parse and import BVH motion capture text into an open SceneDoc 3D artboard with joints and clips. |
+| `import_fbx_animation` | Identify an FBX file. Animation curves are not parsed yet: the receipt says so and names the supported routes (BVH via import_bvh, glTF via perceive_3d). |
+| `preview_3d_motion` | Return frame statistics, bounding box extents, and timeline telemetry for a 3D motion sequence. |
+| `blend_3d_motions` | Smooth the seam between the end and the start of a looping motion with spherical interpolation (SLERP). |
+| `generate_motion_variants` | Generate multiple procedural style variations for a motion prompt using varied random seeds. |
+| `motion_style_transfer_3d` | Apply temperament smoothing and procedural post-processing to alter the energy/snap of 3D motion. |
+| `apply_3d_motion_to_asset` | Generate 3D motion and stage reviewable native framework code linking it to a project asset. |
+
 ## Import bridges
 
 | Tool | What it does |
@@ -87,7 +107,7 @@ until you call `apply_motion_diff`. See
 |---|---|
 | `review_animation` | Self-verifying quality loop: critiques an asset's compiled scene on two tracks — deterministic structural checks (key order, value bounds, loop seams, micro-jitter, reduced-motion safety) plus a headless render check (static/blank frames) — and returns a scored report with actionable fixes. Run it after generate_animation and before apply_motion_diff. |
 | `lint_motion_curves` | Motion-curve linter over a component's compiled scene: flags mechanical linear easing on long segments and velocity discontinuities that pop on screen. Pure math, no rendering. Rubric-driven thresholds come from .motion-mcp/rubric.json. |
-| `judge_against_reference` | Vision-judge pass: headless-renders the state to frames and scores aliveness 0-100 against the rubric threshold. Default provider is deterministic mock heuristics; gemini/claude providers plug in via rubric.judge.provider once wired. |
+| `judge_against_reference` | Vision-judge pass: headless-renders the state to frames and scores aliveness 0-100 against the rubric threshold. The default provider is deterministic heuristics; set rubric.judge.provider to gemini or claude, with that provider's API key, for a vision model. |
 | `verify_cross_runtime` | Export parity check: bakes one state through BOTH renderable targets (animated SVG + Lottie JSON) and verifies every motion stop time survived per property bucket, with per-target mismatch reports and a score. Catches exporter drift before shipping. Structural by design — pixel-level cross-rendering needs a headless Lottie player (roadmap). Codegen parity across React/RN/Flutter/Unity remains pinned separately by the conformance harness. |
 | `auto_repair` | Closed verification-and-repair loop: critique (structural + curve lint + headless render + vision judge) then apply rubric-allowed mechanical fixes segment by segment, re-critique, up to N attempts. Returns the attempt ledger and remaining issues for the host agent. |
 

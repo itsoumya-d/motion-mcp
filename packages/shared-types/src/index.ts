@@ -200,6 +200,8 @@ export interface AssetInfo {
   semanticLabels: string[];
   lottieLayers?: string[];
   sizeBytes: number;
+  /** Project-relative SceneDoc that came with the asset (Figma import, vectorized video, motion curves). */
+  scenePath?: string;
 }
 
 export interface AssetIndexResult {
@@ -312,6 +314,8 @@ export interface MotionBinding {
   source: MotionProperty["source"];
   description: string;
   converter?: MotionConverter;
+  /** Type of the app state behind the property, when research knows it. */
+  type?: MotionPropertyType;
 }
 
 export function evaluateMotionConverter(
@@ -612,6 +616,8 @@ export interface MotionMapResult {
   opportunities: ScreenMotionOpportunity[];
   totalEstimatedCredits: number;
   createdAt: string;
+  /** How `brief` and `focusArea` changed the ranking, or why they could not. */
+  notes?: string[];
 }
 
 export interface AssetLaneDecision {
@@ -651,6 +657,8 @@ export interface FileChange {
   path: string;
   content: string;
   mode: "create" | "replace" | "append";
+  /** For "replace": the content the change was made against, so apply can refuse to overwrite newer edits. */
+  previousContent?: string;
 }
 
 export interface GeneratedMotionDiff {
@@ -664,6 +672,12 @@ export interface GeneratedMotionDiff {
   files: FileChange[];
   unifiedDiff: string;
   createdAt: string;
+  /** Set when one diff stages several components; componentId then names the batch. */
+  componentIds?: string[];
+  /** What the caller asked for that this diff does not do, and why. */
+  notes?: string[];
+  /** True when an identical diff was already staged; this is that diff, and no credits were charged again. */
+  alreadyStaged?: boolean;
 }
 
 export interface CreditBalance {
@@ -876,3 +890,11 @@ export interface Motion3DModelInfo {
   capabilities: string[];
 }
 
+
+export {
+  commentText,
+  generatedComponentName,
+  jsxAttribute,
+  propertyAccess,
+  propertyKey
+} from "./codegen.js";

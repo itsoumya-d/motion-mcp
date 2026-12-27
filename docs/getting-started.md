@@ -5,32 +5,35 @@ about ten minutes.
 
 ## 0. What you need
 
-- Node.js 20+ and pnpm 9
+- Node.js 22 or newer
 - A project you want to animate (React/Next, React Native/Expo, Flutter, or Unity)
 - Optional: `ffmpeg` on PATH for video tools (`vectorize_video`, `capture_video`)
 
-## 1. Build and connect
+## 1. Connect
 
+Run this in the project you want to animate. There is no account and no API key.
+
+**Codex**
 ```bash
-git clone https://github.com/itsoumya-d/motion-mcp.git
-cd motion-mcp && pnpm install && pnpm build
+codex mcp add motion-mcp -- npx -y @motion-mcp/server
 ```
-
-Point your coding agent at the built server (adjust paths):
 
 **Claude Code**
 ```bash
-claude mcp add motion-mcp -- node /absolute/path/to/motion-mcp/packages/mcp-server/dist/index.js
+claude mcp add motion-mcp -- npx -y @motion-mcp/server
 ```
 
-**Codex CLI** (`~/.codex/config.toml`)
-```toml
-[mcp_servers.motion-mcp]
-command = "node"
-args = ["/absolute/path/to/motion-mcp/packages/mcp-server/dist/index.js"]
+**Cursor, Windsurf, Claude Desktop**: `npx` with the arguments `-y @motion-mcp/server` in their MCP config.
+
+To run your own checkout instead:
+
+```bash
+git clone https://github.com/itsoumya-d/motion-mcp.git
+cd motion-mcp && corepack enable && pnpm install && pnpm build
+codex mcp add motion-mcp -- node "$PWD/packages/mcp-server/dist/index.js"
 ```
 
-**Cursor / Windsurf / Claude Desktop**: same command in their MCP config.
+The server works on the folder it is started in. Set `MOTION_MCP_ROOT` when that isn't your project.
 
 Optional environment (see [.env.example](../.env.example)): QuiverAI keys for
 the premium asset lane, `GEMINI_API_KEY`/`ANTHROPIC_API_KEY` for live vision
@@ -89,4 +92,4 @@ Format details: [scenedoc-spec.md](./scenedoc-spec.md).
 | Premium lane errors | Set `QUIVERAI_API_KEY` or stay on the simple/video lanes |
 | Judge always "mock" | Live judging needs `GEMINI_API_KEY` or `ANTHROPIC_API_KEY`; offline mock is the default |
 | Bridge 401 over HTTP | Set `MOTION_MCP_HTTP_TOKEN` on the server and send `Authorization: Bearer <token>` |
-| Insufficient credits error | Workspace ledger at `.motion-mcp/credits.json`; grant via env `MOTION_MCP_INITIAL_CREDITS` |
+| Insufficient credits error | Only when you set a limit yourself with `MOTION_MCP_INITIAL_CREDITS`; raise it or unset it |

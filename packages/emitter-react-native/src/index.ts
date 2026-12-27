@@ -1,20 +1,28 @@
-import path from "node:path";
-import type { SceneArtboard } from "@motion-mcp/scene-graph";
+import { componentStateModel, type ComponentStateModel, type SceneArtboard } from "@motion-mcp/scene-graph";
 import {
+  STANDARD_MOTION_EVENTS,
+  STANDARD_MOTION_STATES,
   type AssetInfo,
   type FileChange,
   type GenerateAnimationOptions,
   type MotionPlanItem,
-  nowIso
+  type SvgNodeInfo,
+  commentText,
+  generatedComponentName,
+  jsxAttribute
 } from "@motion-mcp/shared-types";
 
-export function emitReactNativeAnimation(input: {
+export interface ReactNativeEmitterInput {
   planItem: MotionPlanItem;
   asset?: AssetInfo;
   options: GenerateAnimationOptions;
   scene?: SceneArtboard;
-}): FileChange[] {
-  const componentName = safeComponentName(input.asset?.path ?? input.planItem.file);
+  /** Overrides the name derived from the source file, e.g. to avoid a clash. */
+  componentName?: string;
+}
+
+export function emitReactNativeAnimation(input: ReactNativeEmitterInput): FileChange[] {
+  const componentName = input.componentName ?? generatedComponentName(input.asset?.path ?? input.planItem.file);
   return [
     {
       path: `.motion-mcp/generated/react-native/${componentName}.tsx`,
@@ -24,57 +32,33 @@ export function emitReactNativeAnimation(input: {
   ];
 }
 
-function normalizeStateName(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, "") || "idle";
-}
+/** Paths beyond this are left out; the generated header says so. */
+const MAX_PATHS = 16;
 
-function emitComponent(
-  componentName: string,
-  input: {
-    planItem: MotionPlanItem;
-    asset?: AssetInfo;
-    options: GenerateAnimationOptions;
-    scene?: SceneArtboard;
-  }
-): string {
-  const machine = input.scene?.stateMachines[0];
-  const stateNames = machine?.states
-    .map((state) => normalizeStateName(state.name))
-    .filter(Boolean) ?? [];
-  const states = Array.from(new Set(stateNames));
-  const idToName = new Map(
-    machine?.states.map((state) => [state.stateId, normalizeStateName(state.name)]) ?? []
-  );
-  const transitions: Record<string, Record<string, string>> = {};
-  if (machine) {
-    for (const transition of machine.transitions) {
-      if (!transition.event) continue;
-      const from = transition.fromStateId === "*" ? "*" : idToName.get(transition.fromStateId);
-      const to = idToName.get(transition.toStateId);
-      if (!from || !to) continue;
-      transitions[from] = transitions[from] ?? {};
-      transitions[from]![transition.event] = to;
-    }
-  }
-  const initialState = (machine && idToName.get(machine.initialStateId)) || "idle";
-  const stateUnion = states.length > 0
-    ? states.map((state) => JSON.stringify(state)).join(" | ")
-    : '"idle" | "hover" | "pressed" | "active" | "success" | "error" | "disabled"';
-  const transitionsLiteral = states.length > 0
-    ? `\nconst SCENE_TRANSITIONS: Record<string, Partial<Record<string, string>>> = ${JSON.stringify(transitions, null, 2)};\n`
-    : "";
-  const pathNodes = input.asset?.pathTree
-    ?.flatMap(flattenNodes)
-    .filter((node) => node.tag === "path" && typeof node.attrs.d === "string")
-    .slice(0, 16) ?? [];
+const FALLBACK_PATH = "M80 18C114 18 142 46 142 80S114 142 80 142 18 114 18 80 46 18 80 18Z";
+
+function emitComponent(componentName: string, input: ReactNativeEmitterInput): string {
+  // Touch screens never report pointerLeave, so a press has to settle by itself.
+  const model = componentStateModel(input.scene, { hover: false });
+  const states = names(model);
+  const { paths, omissions } = collectPaths(input.asset);
   const viewBox = input.asset?.dimensions?.viewBox ?? "0 0 160 160";
-  const paths = pathNodes.length
-    ? pathNodes.map((node, index) => emitAnimatedPath(node.attrs.d, node.semanticLabel ?? node.roleGuess, index)).join("\n")
-    : emitAnimatedPath("M80 18C114 18 142 46 142 80S114 142 80 142 18 114 18 80 46 18 80 18Z", "fallback-orbit", 0);
+  const drawnPaths = paths.length > 0
+    ? paths.map(emitAnimatedPath).join("\n")
+    : emitAnimatedPath({ attrs: { d: FALLBACK_PATH }, roleGuess: "fallback-orbit" }, 0);
+  const needsGroup = paths.some((node) => node.resolvedTransform);
+
+  const restingStates = [states.initial, ...(states.disabled ? [states.disabled] : [])];
+  const isResting = restingStates.map((state) => `state === ${JSON.stringify(state)}`).join(" || ");
+  const onState = (state: string | undefined, effect: string): string =>
+    state ? `\n    if (!reducedMotion && state === ${JSON.stringify(state)}) {\n      ${effect}\n    }` : "";
+  const redraw = "draw.value = withSequence(withTiming(0, { duration: 0 }), withTiming(1, { duration: 460, easing: Easing.out(Easing.cubic) }));";
+  // One dash has to cover the longest path, or the artwork shows gaps at rest.
+  const dash = Math.ceil(Math.max(...(paths.length > 0 ? paths.map((node) => node.attrs.d ?? "") : [FALLBACK_PATH]).map(pathLengthBound), 1));
 
   return `import * as React from "react";
 import { AccessibilityInfo, Pressable } from "react-native";
-import Svg, { Path } from "react-native-svg";
+import Svg, { ${needsGroup ? "G, " : ""}Path } from "react-native-svg";
 import Animated, {
   Easing,
   useAnimatedProps,
@@ -86,14 +70,22 @@ import Animated, {
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
-type MotionState = ${stateUnion};
-type MotionEvent = "pointerEnter" | "pointerLeave" | "pressIn" | "pressOut" | "activate" | "success" | "error" | "reset";
-${transitionsLiteral}
+/** At least as long as the longest path, so the draw-in covers all of it. */
+const DASH = ${dash};
+
+type MotionState = ${unionOf(states.all)};
+type MotionEvent = ${unionOf([
+    ...new Set([
+      ...STANDARD_MOTION_EVENTS,
+      ...Object.values(model?.transitions ?? {}).flatMap((edges) => Object.keys(edges))
+    ])
+  ])};
+${model ? `\nconst SCENE_TRANSITIONS: Record<string, Partial<Record<string, MotionState>>> = ${JSON.stringify(model.transitions, null, 2)};\n` : ""}
 /**
- * Generated by motion-mcp on ${nowIso()}.
- * Prompt: ${escapeComment(input.planItem.interactionIdea)}
- * Source asset: ${input.asset?.path ?? "unknown"}
- * Runtime: host-code state machine + Reanimated 3 + react-native-svg.${machine ? `\n * SceneDoc artboard: ${input.scene?.artboardId}.` : ""}
+ * Generated by motion-mcp.
+ * Prompt: ${commentText(input.planItem.interactionIdea)}
+ * Source asset: ${commentText(input.asset?.path ?? "unknown")}
+ * Runtime: host-code state machine + Reanimated 3 + react-native-svg.${model ? `\n * SceneDoc artboard: ${commentText(input.scene!.artboardId)}.` : ""}${omissions.length > 0 ? `\n * Differs from the source SVG: ${omissions.join("; ")}.` : ""}
  */
 export interface ${componentName}Props {
   active?: boolean;
@@ -104,66 +96,48 @@ export interface ${componentName}Props {
 }
 
 export function ${componentName}({ active = false, onPress, size = 96, color = "#5B7CFA", motionState }: ${componentName}Props) {
+  const restingState: MotionState = active ? ${JSON.stringify(states.active ?? states.initial)} : ${JSON.stringify(states.initial)};
   const [reducedMotion, setReducedMotion] = React.useState(false);
-  const [localState, setLocalState] = React.useState<MotionState>(active ? "active" : "${initialState}");
+  const [localState, setLocalState] = React.useState<MotionState>(restingState);
   const state = motionState ?? localState;
-  const progress = useSharedValue(active ? 1 : 0);
+  const emphasis = useSharedValue(active ? 1 : 0);
+  const draw = useSharedValue(1);
   const scale = useSharedValue(1);
   const shake = useSharedValue(0);
 
   React.useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then(setReducedMotion);
+    void AccessibilityInfo.isReduceMotionEnabled().then(setReducedMotion);
   }, []);
 
   React.useEffect(() => {
-    progress.value = withTiming(state === "idle" || state === "disabled" ? 0 : 1, {
+    setLocalState(restingState);
+  }, [restingState]);
+
+  React.useEffect(() => {
+    emphasis.value = withTiming(${isResting} ? 0 : 1, {
       duration: reducedMotion ? 0 : 460,
       easing: Easing.out(Easing.cubic)
-    });
-    if (!reducedMotion && state === "success") {
-      scale.value = withSequence(withTiming(1.08, { duration: 140 }), withTiming(1, { duration: 260 }));
-    }
-    if (!reducedMotion && state === "error") {
-      shake.value = withSequence(withTiming(-3, { duration: 60 }), withTiming(3, { duration: 80 }), withTiming(0, { duration: 100 }));
-    }
-  }, [state, progress, reducedMotion, scale, shake]);
+    });${onState(states.active === states.initial ? undefined : states.active, redraw)}${onState(states.success, "scale.value = withSequence(withTiming(1.08, { duration: 140 }), withTiming(1, { duration: 260 }));")}${onState(states.error, "shake.value = withSequence(withTiming(-3, { duration: 60 }), withTiming(3, { duration: 80 }), withTiming(0, { duration: 100 }));")}
+  }, [state, draw, emphasis, reducedMotion, scale, shake]);
 
   const send = (event: MotionEvent) => {
     if (motionState) return;
-${states.length > 0 ? `    setLocalState((current) => {
-      const next = SCENE_TRANSITIONS[current]?.[event] ?? SCENE_TRANSITIONS["*"]?.[event];
-      return (next as MotionState | undefined) ?? current;
-    });
-    if (event === "pressIn" && !reducedMotion) scale.value = withTiming(0.94, { duration: 90 });
-    if (event === "pressOut" && !reducedMotion) scale.value = withSequence(withTiming(1.06, { duration: 140 }), withTiming(1, { duration: 180 }));` : `
-    if (event === "pressIn") {
-      setLocalState("pressed");
-      if (!reducedMotion) scale.value = withTiming(0.94, { duration: 90 });
-    }
-    if (event === "pressOut") {
-      setLocalState(active ? "active" : "idle");
-      if (!reducedMotion) scale.value = withSequence(withTiming(1.06, { duration: 140 }), withTiming(1, { duration: 180 }));
-    }
-    if (event === "activate") setLocalState("active");
-    if (event === "success") setLocalState("success");
-    if (event === "error") setLocalState("error");
-    if (event === "reset") setLocalState("idle");`}
+${model ? emitSceneSend(states) : CLASSIC_SEND}
   };
 
   const shellStyle = useAnimatedStyle(() => ({
-    opacity: state === "disabled" ? 0.48 : 1,
+    opacity: ${states.disabled ? `state === ${JSON.stringify(states.disabled)} ? 0.48 : 1` : "1"},
     transform: [{ translateX: shake.value }, { scale: scale.value }]
   }));
 
   const animatedProps = useAnimatedProps(() => ({
-    strokeDashoffset: 220 - progress.value * 220,
-    opacity: 0.68 + progress.value * 0.32
+    strokeDashoffset: DASH - draw.value * DASH,
+    opacity: 0.68 + emphasis.value * 0.32
   }));
 
   return (
     <Pressable
-      accessibilityRole="button"
-      disabled={state === "disabled"}
+      accessibilityRole="button"${states.disabled ? `\n      disabled={state === ${JSON.stringify(states.disabled)}}` : ""}
       onPress={() => {
         send("activate");
         onPress?.();
@@ -172,8 +146,8 @@ ${states.length > 0 ? `    setLocalState((current) => {
       onPressOut={() => send("pressOut")}
     >
       <Animated.View style={shellStyle}>
-        <Svg width={size} height={size} viewBox="${viewBox}">
-${paths}
+        <Svg width={size} height={size} ${jsxAttribute("viewBox", viewBox)}>
+${drawnPaths}
         </Svg>
       </Animated.View>
     </Pressable>
@@ -184,36 +158,130 @@ export default ${componentName};
 `;
 }
 
-function emitAnimatedPath(d: string | undefined, label: string, index: number): string {
-  return `          {/* ${escapeComment(label)} */}
-          <AnimatedPath
-            d=${JSON.stringify(d ?? "")}
+interface StateNames {
+  all: readonly string[];
+  initial: string;
+  active?: string;
+  success?: string;
+  error?: string;
+  disabled?: string;
+}
+
+function names(model: ComponentStateModel | null): StateNames {
+  return model
+    ? {
+        all: model.states,
+        initial: model.initialState,
+        active: model.activeState,
+        success: model.successState,
+        error: model.errorState,
+        disabled: model.disabledState
+      }
+    : {
+        all: STANDARD_MOTION_STATES,
+        initial: "idle",
+        active: "active",
+        success: "success",
+        error: "error",
+        disabled: "disabled"
+      };
+}
+
+function unionOf(values: readonly string[]): string {
+  return values.map((value) => JSON.stringify(value)).join(" | ");
+}
+
+function emitSceneSend(states: StateNames): string {
+  const guard = states.disabled ? `\n      if (current === ${JSON.stringify(states.disabled)}) return current;` : "";
+  return `    setLocalState((current) => {${guard}
+      const next = SCENE_TRANSITIONS[current]?.[event] ?? SCENE_TRANSITIONS["*"]?.[event];
+      if (!next) return current;
+      return next === ${JSON.stringify(states.initial)} ? restingState : next;
+    });
+    if (event === "pressIn" && !reducedMotion) scale.value = withTiming(0.94, { duration: 90 });
+    if (event === "pressOut" && !reducedMotion) scale.value = withSequence(withTiming(1.06, { duration: 140 }), withTiming(1, { duration: 180 }));`;
+}
+
+const CLASSIC_SEND = `    if (event === "pressIn") {
+      setLocalState("pressed");
+      if (!reducedMotion) scale.value = withTiming(0.94, { duration: 90 });
+    }
+    if (event === "pressOut") {
+      setLocalState(active ? "active" : "idle");
+      if (!reducedMotion) scale.value = withSequence(withTiming(1.06, { duration: 140 }), withTiming(1, { duration: 180 }));
+    }
+    if (event === "activate") setLocalState("active");
+    if (event === "success") setLocalState("success");
+    if (event === "error") setLocalState("error");
+    if (event === "reset") setLocalState("idle");`;
+
+type PathNode = Pick<SvgNodeInfo, "attrs" | "roleGuess" | "semanticLabel" | "resolvedTransform">;
+
+function collectPaths(asset: AssetInfo | undefined): { paths: PathNode[]; omissions: string[] } {
+  const visible = (asset?.pathTree ?? []).flatMap(flattenVisible);
+  const paths = visible.filter((node) => node.tag === "path" && Boolean(node.attrs.d));
+  const others = visible.filter((node) =>
+    ["circle", "ellipse", "rect", "line", "polygon", "polyline", "text", "image"].includes(node.tag)
+  );
+  const omissions = [
+    ...(paths.length > 0 ? ["paths are outlined in the color prop"] : []),
+    ...(others.length > 0 ? [`${others.length} non-path element${others.length === 1 ? "" : "s"} not drawn`] : []),
+    ...(paths.length > MAX_PATHS ? [`paths after the first ${MAX_PATHS} not drawn`] : [])
+  ];
+  return { paths: paths.slice(0, MAX_PATHS), omissions };
+}
+
+function flattenVisible(node: SvgNodeInfo): SvgNodeInfo[] {
+  return node.hidden ? [] : [node, ...node.children.flatMap(flattenVisible)];
+}
+
+/** Upper bound for a path's length: curves count as their control polygon, arcs as a full turn. */
+function pathLengthBound(d: string): number {
+  const ARITY: Record<string, number> = { m: 2, l: 2, h: 1, v: 1, c: 6, s: 4, q: 4, t: 2, a: 7, z: 0 };
+  let [x, y, startX, startY, length] = [0, 0, 0, 0, 0];
+  const lineTo = (nextX: number, nextY: number): void => {
+    length += Math.hypot(nextX - x, nextY - y);
+    [x, y] = [nextX, nextY];
+  };
+  for (const [, command, body] of d.matchAll(/([a-zA-Z])([^a-zA-Z]*(?:[eE][-+]?\d+[^a-zA-Z]*)*)/g)) {
+    const type = command!.toLowerCase();
+    const relative = command === type;
+    const numbers = (body!.match(/[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g) ?? []).map(Number);
+    if (type === "z") lineTo(startX, startY);
+    const arity = ARITY[type];
+    if (!arity) continue;
+    for (let index = 0; index + arity <= numbers.length; index += arity) {
+      const args = numbers.slice(index, index + arity);
+      const [originX, originY] = relative ? [x, y] : [0, 0];
+      if (type === "h") lineTo(originX + args[0]!, y);
+      else if (type === "v") lineTo(x, originY + args[0]!);
+      else if (type === "a") {
+        length += 2 * Math.PI * Math.max(Math.abs(args[0]!), Math.abs(args[1]!));
+        lineTo(originX + args[5]!, originY + args[6]!);
+      } else if (type === "m" && index === 0) {
+        [x, y] = [originX + args[0]!, originY + args[1]!];
+        [startX, startY] = [x, y];
+      } else {
+        for (let pair = 0; pair < args.length; pair += 2) lineTo(originX + args[pair]!, originY + args[pair + 1]!);
+      }
+    }
+  }
+  return length;
+}
+
+function emitAnimatedPath(node: PathNode, index: number): string {
+  const pathSource = `<AnimatedPath
+            ${jsxAttribute("d", node.attrs.d ?? "")}
             fill="none"
             stroke={color}
             strokeWidth={4}
             strokeLinecap="round"
             strokeLinejoin="round"
-            strokeDasharray={220}
+            strokeDasharray={DASH}
             animatedProps={animatedProps}
             opacity={${Math.max(0.38, 1 - index * 0.04).toFixed(2)}}
           />`;
-}
-
-function flattenNodes<T extends { children: T[] }>(node: T): T[] {
-  return [node, ...node.children.flatMap(flattenNodes)];
-}
-
-function safeComponentName(file: string): string {
-  const base = path.basename(file, path.extname(file));
-  const pascal = base
-    .replace(/[^a-zA-Z0-9]+/g, " ")
-    .split(" ")
-    .filter(Boolean)
-    .map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
-    .join("");
-  return `Motion${pascal || "Generated"}`;
-}
-
-function escapeComment(value: string): string {
-  return value.replace(/\*\//g, "* /").replace(/\r?\n/g, " ");
+  const placement = node.resolvedTransform?.map((value) => Number(value.toFixed(5))).join(" ");
+  return `          {/* ${commentText(node.semanticLabel ?? node.roleGuess)} */}
+          ${placement ? `<G transform="matrix(${placement})">${pathSource}</G>` : pathSource}`;
 }

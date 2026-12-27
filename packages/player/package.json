@@ -1,7 +1,20 @@
 {
   "name": "@motion-mcp/player",
-  "version": "0.1.0",
+  "version": "0.3.1",
+  "description": "Dependency-light SceneDoc player and <motion-scene> web component.",
+  "keywords": [
+    "animation",
+    "motion",
+    "mcp",
+    "codex",
+    "claude-code",
+    "svg",
+    "web-component"
+  ],
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {

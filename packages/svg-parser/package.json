@@ -1,8 +1,20 @@
 {
   "name": "@motion-mcp/svg-parser",
-  "version": "0.1.0",
+  "version": "0.3.1",
+  "description": "SVG parser with style cascade, composed transforms, path geometry and bounds.",
+  "keywords": [
+    "animation",
+    "motion",
+    "mcp",
+    "codex",
+    "claude-code",
+    "svg"
+  ],
   "license": "Apache-2.0",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {

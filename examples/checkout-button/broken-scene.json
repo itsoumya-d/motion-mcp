@@ -1,0 +1,68 @@
+{
+  "formatVersion": 1,
+  "sceneId": "scene_checkout_button",
+  "name": "Pay button, broken on purpose",
+  "createdAt": "2026-12-27T00:00:00.000Z",
+  "artboards": [
+    {
+      "artboardId": "pay_button",
+      "name": "Pay Button",
+      "layers": [
+        { "layerId": "layer_main", "name": "main", "order": 0, "targetParts": ["button", "glow"], "initialStateId": "state_attention" }
+      ],
+      "clips": {
+        "clip-attention": {
+          "clipId": "clip-attention",
+          "name": "attention",
+          "durationMs": 1200,
+          "loop": true,
+          "tracks": [
+            {
+              "targetPart": "button",
+              "property": "scale",
+              "keys": [
+                { "t": 480, "value": 1.12, "easing": "linear" },
+                { "t": 0, "value": 1 },
+                { "t": 1200, "value": 1, "easing": "easeInOut" }
+              ]
+            },
+            {
+              "targetPart": "button",
+              "property": "translateY",
+              "keys": [
+                { "t": 0, "value": 0, "easing": "linear" },
+                { "t": 600, "value": -10, "easing": "linear" },
+                { "t": 1200, "value": -6, "easing": "easeInOut" }
+              ]
+            },
+            {
+              "targetPart": "glow",
+              "property": "opacity",
+              "keys": [
+                { "t": 0, "value": 0.2, "easing": "easeInOut" },
+                { "t": 600, "value": 1.6, "easing": "easeInOut" },
+                { "t": 1200, "value": 0.2, "easing": "easeInOut" }
+              ]
+            }
+          ]
+        }
+      },
+      "stateMachines": [
+        {
+          "stateMachineId": "sm_main",
+          "name": "main",
+          "initialStateId": "state_attention",
+          "states": [
+            { "stateId": "state_attention", "name": "attention", "kind": "single", "clipId": "clip-attention", "loop": true, "controlledParts": ["button", "glow"] }
+          ],
+          "transitions": []
+        }
+      ],
+      "bindings": [],
+      "listeners": [],
+      "audioEvents": [],
+      "semantics": { "reducedMotionSafe": true },
+      "sourceSvg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 180\" width=\"320\" height=\"180\"><g id=\"glow\"><rect x=\"58\" y=\"54\" width=\"204\" height=\"72\" rx=\"36\" fill=\"#f5b83d\" opacity=\"0.35\"/></g><g id=\"button\"><rect x=\"70\" y=\"62\" width=\"180\" height=\"56\" rx=\"28\" fill=\"#f5b83d\"/><rect x=\"107\" y=\"80\" width=\"28\" height=\"20\" rx=\"4\" fill=\"none\" stroke=\"#231a05\" stroke-width=\"3\"/><path d=\"M107 87.5h28\" stroke=\"#231a05\" stroke-width=\"4\"/><rect x=\"147\" y=\"86\" width=\"64\" height=\"8\" rx=\"4\" fill=\"#231a05\"/></g></svg>"
+    }
+  ]
+}

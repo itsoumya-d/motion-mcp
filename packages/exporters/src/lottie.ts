@@ -8,10 +8,8 @@ import type {
 import {
   flattenSvgNodes,
   parseSvgDocument,
-  type Matrix
-} from "@motion-mcp/svg-parser";
+  type Matrix, pathToBezier } from "@motion-mcp/svg-parser";
 import type { SvgNodeInfo } from "@motion-mcp/shared-types";
-import { pathToBezier } from "./path-bezier.js";
 import { artboardSource, pickArtboard, pickClip } from "./animated-svg.js";
 
 function apply(m: Matrix, x: number, y: number): [number, number] {

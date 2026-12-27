@@ -21,18 +21,38 @@ interface Token {
   num?: number;
 }
 
+/**
+ * Arc flags are single digits and may touch what follows: minified icons write
+ * `a2 2 0 012 2` for `a2 2 0 0 1 2 2`. Puts the separators back so a plain
+ * number scan reads every path the way a browser does.
+ */
+export function separateArcFlags(d: string): string {
+  return d.replace(/([Aa])([^A-DF-Za-df-z]*)/g, (_, command: string, args: string) => {
+    const out: string[] = [];
+    let rest = args;
+    for (let position = 0; ; position = (position + 1) % 7) {
+      rest = rest.replace(/^[\s,]+/, "");
+      const isFlag = position === 3 || position === 4;
+      const value = (isFlag ? /^[01]/ : /^[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/).exec(rest);
+      if (!value) break;
+      out.push(value[0]);
+      rest = rest.slice(value[0].length);
+    }
+    return `${command}${out.join(" ")}${rest}`;
+  });
+}
+
 function tokenize(d: string): Token[] {
   const tokens: Token[] = [];
-  const regex = /([A-Za-z])|(-?(?:\d*\.\d+|\d+)(?:[eE][-+]?\d+)?)/g;
+  const regex = /([A-Za-z])|([-+]?(?:\d*\.\d+|\d+)(?:[eE][-+]?\d+)?)/g;
+  const source = separateArcFlags(d);
   let match: RegExpExecArray | null;
-  while ((match = regex.exec(d))) {
+  while ((match = regex.exec(source))) {
     if (match[1]) tokens.push({ cmd: match[1] });
     else if (match[2]) tokens.push({ num: Number.parseFloat(match[2]) });
   }
   return tokens;
 }
-
-const KAPPA = 0.5522847498307936;
 
 export function pathToBezier(d: string): BezierSubPath[] {
   const tokens = tokenize(d);

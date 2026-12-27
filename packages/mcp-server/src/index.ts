@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { promises as fs } from "node:fs";
 import http from "node:http";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { timingSafeEqual } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -50,6 +51,7 @@ import {
   type AssetIndexResult,
   type AssetInfo,
   type AssetLaneDecision,
+  type CodebaseScanResult,
   type FileChange,
   type FrameworkKind,
   type GeneratedMotionDiff,
@@ -61,6 +63,7 @@ import {
   type QuiverUsageRecord,
   type SimpleSvgAssetBriefResult,
   type SvgModelId,
+  generatedComponentName,
   nowIso,
   stableId
 } from "@motion-mcp/shared-types";
@@ -77,20 +80,25 @@ import type { StateMachineExperienceResult } from "@motion-mcp/shared-types";
 import { validateProject } from "@motion-mcp/validator";
 import { animateAppLife } from "./app-life.js";
 import {
+  attachStoredBindings,
   deriveBindingWiring,
   eventForProperty,
   loadStoredBindings,
   upsertBinding
 } from "./bindings.js";
 import {
+  diffIdFor,
   emitForFramework,
+  findStagedDiff,
   loadOptionalJson,
+  motionTargetFiles,
+  readAssetSource,
   readDiff,
   toUnifiedDiff,
   upsertIndexedAsset,
   writeDiff
 } from "./internals.js";
-import { loadSceneForAsset, sceneForPlanItem } from "./scene-source.js";
+import { interactionTemplateScene, loadSceneForAsset, resolveScene, sceneForPlanItem } from "./scene-source.js";
 import { reviewAnimation } from "./review.js";
 import { attachVideoRig } from "./video-rig.js";
 import { importFigmaScene } from "./figma-import.js";
@@ -112,9 +120,31 @@ import {
 } from "./forge.js";
 import { register3DTools } from "./tools-3d.js";
 
+const { version: VERSION } = createRequire(import.meta.url)("../package.json") as { version: string };
+
+const HELP = `motion-mcp ${VERSION}
+An MCP server for coding agents. It speaks MCP over stdin and stdout, so an agent starts it for you:
+
+  Claude Code   claude mcp add motion-mcp -- npx -y @motion-mcp/server
+  Codex         codex mcp add motion-mcp -- npx -y @motion-mcp/server
+  Other apps    command "npx", args ["-y", "@motion-mcp/server"]
+
+It works on the folder it is started in. Set MOTION_MCP_ROOT to point it somewhere else.
+Docs: https://github.com/itsoumya-d/motion-mcp
+`;
+
+if (process.argv.includes("--version") || process.argv.includes("-v")) {
+  process.stdout.write(`${VERSION}\n`);
+  process.exit(0);
+}
+if (process.argv.includes("--help") || process.argv.includes("-h")) {
+  process.stdout.write(HELP);
+  process.exit(0);
+}
+
 const server = new McpServer({
   name: "motion-mcp",
-  version: "0.1.0"
+  version: VERSION
 });
 
 const quiver = new QuiverProvider();
@@ -127,7 +157,9 @@ const GenerateOptionsSchema = z.object({
   style: z.enum(["playful", "minimal", "corporate", "naughty", "luxury"]).optional(),
   trigger: z.enum(["hover", "tap", "press", "scroll", "idle", "success", "error", "drag", "focus"]).optional(),
   framework: z.enum(["react", "next", "react-native", "expo", "flutter", "unity", "unknown"]).optional(),
-  intensity: z.enum(["subtle", "expressive", "hero"]).optional()
+  intensity: z.enum(["subtle", "expressive", "hero"]).optional(),
+  patchIntoSource: z.boolean().optional().describe("React/Next: also stage an import of the generated component into its source file."),
+  usageAnchor: z.string().min(1).optional().describe("With patchIntoSource: render the component after the source line containing this text.")
 });
 
 const SvgModelSchema = z.string().optional().describe("Quiver SVG model. Defaults to arrow-1.1; arrow-1.1-max is selected for dense or technical prompts.");
@@ -901,6 +933,15 @@ server.registerTool(
   }
 );
 
+const SceneTargetSchema = {
+  diffId: z.string().optional().describe("Target the component referenced by this staged diff."),
+  componentId: z.string().optional().describe("Or target an indexed component directly."),
+  scenePath: z
+    .string()
+    .optional()
+    .describe("Or target a staged SceneDoc file, e.g. stagedScenePath from generate_motion_from_prompt or docPath from ensoul_asset.")
+};
+
 server.registerTool(
   "review_animation",
   {
@@ -911,26 +952,23 @@ server.registerTool(
       rootPath: z.string().optional(),
       diffId: z.string().optional().describe("Review the component referenced by this staged diff."),
       componentId: z.string().optional().describe("Or review an indexed component directly."),
+      scenePath: SceneTargetSchema.scenePath,
       state: z.string().optional().describe("State whose clip to review. Defaults to the machine's initial state."),
       maxFrames: z.number().int().min(2).max(24).optional().describe("Render samples for raster checks. Default 6.")
     }
   },
-  async ({ rootPath, diffId, componentId, state, maxFrames }) => {
+  async ({ rootPath, diffId, componentId, scenePath, state, maxFrames }) => {
     const root = resolveRoot(rootPath);
     await consumeCredits(root, { amount: 3, reason: "review_animation" });
     return jsonResult(await reviewAnimation(root, {
       diffId,
       componentId,
+      scenePath,
       state,
       maxFrames
     }));
   }
 );
-
-const SceneTargetSchema = {
-  diffId: z.string().optional().describe("Target the component referenced by this staged diff."),
-  componentId: z.string().optional().describe("Or target an indexed component directly.")
-};
 
 server.registerTool(
   "lint_motion_curves",
@@ -973,7 +1011,7 @@ server.registerTool(
   {
     title: "Judge against reference",
     description:
-      "Vision-judge pass: headless-renders the state to frames and scores aliveness 0-100 against the rubric threshold. Default provider is deterministic mock heuristics; gemini/claude providers plug in via rubric.judge.provider once wired.",
+      "Vision-judge pass: headless-renders the state to frames and scores aliveness 0-100 against the rubric threshold. The default provider is deterministic heuristics; set rubric.judge.provider to gemini or claude, with that provider's API key, for a vision model.",
     inputSchema: {
       rootPath: z.string().optional(),
       ...SceneTargetSchema,
@@ -1226,8 +1264,9 @@ server.registerTool(
   }
 );
 
-function targetOf(input: Record<string, unknown>): { componentId?: string; diffId?: string } {
+function targetOf(input: Record<string, unknown>): { componentId?: string; diffId?: string; scenePath?: string } {
   return {
+    scenePath: typeof input.scenePath === "string" ? input.scenePath : undefined,
     componentId: typeof input.componentId === "string" ? input.componentId : undefined,
     diffId: typeof input.diffId === "string" ? input.diffId : undefined
   };
@@ -1242,7 +1281,7 @@ server.registerTool(
     inputSchema: {
       rootPath: z.string().optional(),
       snapshotPath: z.string().optional().describe("Path to the bridge snapshot JSON, relative to the project root."),
-      snapshot: z.record(z.unknown()).optional().describe("Or pass the parsed snapshot object inline."),
+      snapshot: z.record(z.string(), z.unknown()).optional().describe("Or pass the parsed snapshot object inline."),
       name: z.string().optional().describe("Name for the imported component (defaults to the Figma file name).")
     }
   },
@@ -1949,11 +1988,12 @@ async function stageGeneratedSvg(
     instructions?: string;
   }
 ): Promise<{ asset: AssetInfo; diff: GeneratedMotionDiff; previewPath: string }> {
-  const filename = `${slugify(input.prompt)}-${stableId("svg", `${input.prompt}:${nowIso()}`).slice(-6)}.svg`;
+  const filename = `${slugify(input.prompt)}-${stableId("svg", `${input.prompt}:${input.svg.trim()}`).slice(-6)}.svg`;
   const relativePath = `.motion-mcp/generated-assets/${filename}`;
   const asset = assetFromSvg(root, relativePath, input.svg, input.source);
   await upsertIndexedAsset(root, asset);
-  const diffId = stableId("diff", `svg:${relativePath}:${nowIso()}`);
+  const files: FileChange[] = [{ path: relativePath, mode: "create", content: `${input.svg.trim()}\n` }];
+  const diffId = diffIdFor({ componentId: asset.id, framework: "unknown", files });
   const diff: GeneratedMotionDiff = {
     diffId,
     rootPath: root,
@@ -1966,20 +2006,8 @@ async function stageGeneratedSvg(
       skipped: true,
       reason: "Generated SVG asset is staged; validation runs after apply_motion_diff."
     },
-    files: [
-      {
-        path: relativePath,
-        mode: "create",
-        content: `${input.svg.trim()}\n`
-      }
-    ],
-    unifiedDiff: toUnifiedDiff([
-      {
-        path: relativePath,
-        mode: "create",
-        content: `${input.svg.trim()}\n`
-      }
-    ]),
+    files,
+    unifiedDiff: toUnifiedDiff(files),
     createdAt: nowIso()
   };
   const previewPath = path.join(root, ".motion-mcp", "previews", `${diffId}.svg`);
@@ -2016,41 +2044,56 @@ async function generateAnimation(
     throw new Error(`No plan item or indexed asset found for componentId ${componentId}. Run plan_microinteractions or generate_svg_asset first.`);
   }
 
+  const framework = options.framework ?? planItem.framework;
+  const targetAsset = asset ?? assets?.assets.find((candidate) => candidate.id === planItem.assetId);
+  const sourceFile = targetAsset?.path ?? planItem.file;
+  const componentName = generatedComponentName(sourceFile, await motionTargetFiles(root));
+  const notes = [...(await missingDependencyNotes(root, framework)), ...unusedOptionNotes(options)];
+  let sceneArtboard = await sceneForPlanItem(root, planItem, componentId);
+  // The emitters' built-in template has no data prop; as a scene it can carry bindings.
+  if (!sceneArtboard && (await loadStoredBindings(root, componentId)).length > 0) {
+    sceneArtboard = interactionTemplateScene(planItem);
+  }
+  if (sceneArtboard) sceneArtboard = await attachStoredBindings(root, componentId, sceneArtboard);
+
+  let files = emitForFramework(framework, {
+    planItem: { ...planItem, framework },
+    asset: targetAsset,
+    options,
+    scene: sceneArtboard,
+    componentName
+  });
+  let patched = false;
+  if (options.patchIntoSource) {
+    try {
+      files = await stageSourcePatch(root, planItem.file, framework, componentName, files, options.usageAnchor, notes);
+      patched = files.length > 1;
+      if (patched && options.usageAnchor && targetAsset?.type !== "svg") {
+        notes.push(`${componentName} is a wrapper and shows nothing by itself: move the elements it should animate inside it.`);
+      }
+    } catch (error) {
+      notes.push(`Source patch skipped: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  } else if (options.usageAnchor) {
+    notes.push("usageAnchor has no effect without patchIntoSource: true.");
+  }
+
+  const staged = await findStagedDiff(root, { componentId, framework, files });
+  if (staged) {
+    return { ...staged, creditsConsumed: 0, alreadyStaged: true, notes: notes.length > 0 ? notes : undefined };
+  }
+
   const credits = planItem.estimatedCredits;
   await consumeCredits(root, {
     amount: credits,
     reason: `generate_animation:${componentId}`,
     refId: plan?.planId
   });
-
-  const framework = options.framework ?? planItem.framework;
-  const targetAsset = asset ?? assets?.assets.find((candidate) => candidate.id === planItem.assetId);
-  let sceneArtboard = await sceneForPlanItem(root, planItem, componentId);
-  if (sceneArtboard) {
-    const { attachStoredBindings } = await import("./bindings.js");
-    sceneArtboard = await attachStoredBindings(root, componentId, sceneArtboard);
-  }
-  let files = emitForFramework(framework, {
-    planItem: { ...planItem, framework },
-    asset: targetAsset,
-    options,
-    scene: sceneArtboard
-  });
-  let patchNotes: string[] = [];
-  if (options.patchIntoSource && ["react", "next", "unknown"].includes(framework)) {
-    try {
-      files = await stageImportPatch(root, planItem.file, componentNameFromFiles(files), files);
-      patchNotes = ["AST import patch staged into source file"];
-    } catch (error) {
-      patchNotes = [`AST patch skipped: ${error instanceof Error ? error.message : String(error)}`];
-    }
-  }
-  const diffId = stableId("diff", `${componentId}:${nowIso()}`);
   const diff: GeneratedMotionDiff = {
-    diffId,
+    diffId: diffIdFor({ componentId, framework, files }),
     rootPath: root,
     componentId,
-    summary: `Generated ${framework} motion for ${planItem.file}: ${planItem.interactionIdea}${sceneArtboard ? ` (scene: ${sceneArtboard.artboardId}, ${Object.keys(sceneArtboard.clips).length} clips)` : ""}${patchNotes.length > 0 ? ` [${patchNotes.join("; ")}]` : ""}`,
+    summary: `Generated ${framework} motion for ${planItem.file}: ${planItem.interactionIdea}${sceneArtboard ? ` (scene: ${sceneArtboard.artboardId}, ${Object.keys(sceneArtboard.clips).length} clips)` : ""}${patched ? " [source file patch staged]" : ""}`,
     framework,
     creditsConsumed: credits,
     validationStatus: {
@@ -2060,10 +2103,37 @@ async function generateAnimation(
     },
     files,
     unifiedDiff: toUnifiedDiff(files),
-    createdAt: nowIso()
+    createdAt: nowIso(),
+    ...(notes.length > 0 ? { notes } : {})
   };
   await writeDiff(root, diff);
   return diff;
+}
+
+const RUNTIME_PACKAGES: Partial<Record<FrameworkKind, string[]>> = {
+  react: ["framer-motion"],
+  next: ["framer-motion"],
+  "react-native": ["react-native-reanimated", "react-native-svg"],
+  expo: ["react-native-reanimated", "react-native-svg"]
+};
+
+/** Generated code imports these, so applying it without them breaks the build. */
+async function missingDependencyNotes(root: string, framework: FrameworkKind): Promise<string[]> {
+  const scan = await loadOptionalJson<CodebaseScanResult>(root, "scan.json");
+  if (!scan) return [];
+  const installed = { ...scan.deps.dependencies, ...scan.deps.devDependencies, ...scan.deps.peerDependencies };
+  const missing = (RUNTIME_PACKAGES[framework] ?? []).filter((name) => !(name in installed));
+  return missing.length > 0
+    ? [`package.json does not list ${missing.join(" or ")}, which the generated code imports. Install ${missing.length === 1 ? "it" : "them"} before applying.`]
+    : [];
+}
+
+/** Options that are accepted but do not reach the emitters: say so instead of ignoring them. */
+function unusedOptionNotes(options: GenerateAnimationOptions): string[] {
+  const unused = (["style", "trigger", "intensity"] as const).filter((name) => options[name] !== undefined);
+  return unused.length > 0
+    ? [`${unused.map((name) => `options.${name}`).join(", ")} did not change the generated code; emitters do not read ${unused.length === 1 ? "it" : "them"} yet.`]
+    : [];
 }
 
 interface ExportAnimationParams {
@@ -2174,23 +2244,28 @@ async function captureVideoAsset(
 async function previewAnimationDiff(root: string, diffId: string): Promise<{
   previewUrl: string;
   snapshotImageBase64: string;
+  /** What the snapshot shows, or why there is none. */
+  snapshotNote?: string;
   summary: string;
   files: string[];
 }> {
   const diff = await readDiff(root, diffId);
   let snapshotImageBase64 = "";
+  let snapshotNote: string | undefined;
   try {
-    const { doc } = await loadSceneForAsset(root, diff.componentId);
-    const { frames } = await renderSceneFrames(doc, { maxFrames: 1 });
+    const { doc, note, defaultState } = await resolveScene(root, diff.componentId);
+    const { frames } = await renderSceneFrames(doc, { maxFrames: 1, state: defaultState });
     if (frames.length > 0) {
       snapshotImageBase64 = Buffer.from(frames[0]!.png).toString("base64");
     }
-  } catch {
-    // Scene not available (e.g., no experience spec yet) — keep empty snapshot.
+    snapshotNote = note;
+  } catch (error) {
+    snapshotNote = `No snapshot: ${error instanceof Error ? error.message : String(error)}`;
   }
   return {
     previewUrl: `file://${path.join(root, ".motion-mcp", "diffs", `${diffId}.json`)}`,
     snapshotImageBase64,
+    snapshotNote,
     summary: diff.summary,
     files: diff.files.map((file) => file.path)
   };
@@ -2229,7 +2304,7 @@ async function rigAsset(
     if (!asset || asset.type !== "svg") {
       throw new Error(`No indexed SVG asset found for ${input.componentId}. Run scan_assets or ingest one first.`);
     }
-    svgSource = await fs.readFile(path.join(root, asset.path), "utf8");
+    svgSource = await readAssetSource(root, asset.path);
     assetId = asset.id;
   }
 
@@ -2348,13 +2423,14 @@ async function vectorizeVideoAsset(
 
   const asset = assetFromSvg(root, relativeSvg, result.layeredSvg, "vectorized");
   asset.semanticLabels = [...asset.semanticLabels, `flipbook:${result.keptFrames}-keys`];
+  asset.scenePath = relativeScene;
   await upsertIndexedAsset(root, asset);
 
-  const diffId = stableId("diff", `vectorize_video:${relativeSvg}:${nowIso()}`);
   const files: FileChange[] = [
     { path: relativeSvg, mode: "create", content: `${result.layeredSvg}\n` },
     { path: relativeScene, mode: "create", content: `${JSON.stringify(result.doc, null, 2)}\n` }
   ];
+  const diffId = diffIdFor({ componentId: asset.id, framework: "unknown", files });
   await writeDiff(root, {
     diffId,
     rootPath: root,
@@ -2483,36 +2559,47 @@ async function importRivAsset(
   };
 }
 
-function componentNameFromFiles(files: FileChange[]): string {  const generated = files.find((file) => file.path.includes(".motion-mcp/generated/"));
-  if (!generated) throw new Error("no generated component file found");
-  return path.basename(generated.path, path.extname(generated.path));
-}
-
-async function stageImportPatch(
+/**
+ * Stages the change to the user's own file next to the generated one: an
+ * import, and a rendered usage when an anchor line is given.
+ */
+async function stageSourcePatch(
   root: string,
   sourceRelativePath: string,
+  framework: FrameworkKind,
   componentName: string,
-  files: FileChange[]
+  files: FileChange[],
+  usageAnchor: string | undefined,
+  notes: string[]
 ): Promise<FileChange[]> {
+  if (!["react", "next", "unknown"].includes(framework)) {
+    throw new Error(`patchIntoSource supports React and Next.js, not ${framework}.`);
+  }
+  if (!/\.[jt]sx?$/.test(sourceRelativePath)) {
+    throw new Error(`${sourceRelativePath} is not a component source file. Import the generated component where you use the asset.`);
+  }
   const generated = files.find((file) => file.path.includes(".motion-mcp/generated/"));
-  if (!generated) return files;
+  if (!generated) throw new Error("no generated component file found");
   const sourceAbsolute = path.join(root, sourceRelativePath);
   const original = await fs.readFile(sourceAbsolute, "utf8");
-  const sourceDir = path.dirname(sourceAbsolute);
-  const specifier = toImportSpecifier(sourceDir, path.join(root, path.dirname(generated.path), path.basename(generated.path)));
-  const { ensureImport } = await import("@motion-mcp/ast-patcher");
-  const patched = ensureImport(original, specifier, [componentName]);
-  if (!patched.changed) {
+  const specifier = toImportSpecifier(path.dirname(sourceAbsolute), path.join(root, generated.path));
+  const { ensureImport, insertComponentUsageAfterAnchor, syntaxErrors } = await import("@motion-mcp/ast-patcher");
+  let content = original;
+  if (usageAnchor) {
+    const usage = insertComponentUsageAfterAnchor(content, componentName, usageAnchor);
+    if (!usage.changed) notes.push(`usageAnchor: ${usage.notes.join("; ")}.`);
+    else if (syntaxErrors(usage.content).length > syntaxErrors(content).length) {
+      notes.push(`usageAnchor: an element cannot follow the line with "${usageAnchor.slice(0, 60)}"; only the import is staged.`);
+    } else content = usage.content;
+  } else {
+    notes.push(`${componentName} is imported but not rendered; pass usageAnchor to stage a usage too.`);
+  }
+  content = ensureImport(content, specifier, [componentName]).content;
+  if (content === original) {
+    notes.push(`${sourceRelativePath} already uses ${componentName}; nothing to patch.`);
     return files;
   }
-  return [
-    ...files,
-    {
-      path: sourceRelativePath,
-      mode: "replace",
-      content: patched.content
-    }
-  ];
+  return [...files, { path: sourceRelativePath, mode: "replace", content, previousContent: original }];
 }
 
 function toImportSpecifier(fromDir: string, targetFile: string): string {
@@ -2529,6 +2616,14 @@ async function applyMotionDiff(root: string, diffId: string): Promise<{
   validationStatus: GeneratedMotionDiff["validationStatus"];
 }> {
   const diff = await readDiff(root, diffId);
+  // Check every file before writing any, so a refused diff leaves no trace.
+  for (const file of diff.files) {
+    if (file.mode !== "replace" || file.previousContent === undefined) continue;
+    const current = await fs.readFile(path.join(root, file.path), "utf8").catch(() => undefined);
+    if (current !== file.previousContent && current !== file.content) {
+      throw new Error(`${file.path} changed after this diff was staged. Nothing was written; run generate_animation again for a fresh diff.`);
+    }
+  }
   const changed: string[] = [];
   for (const file of diff.files) {
     const target = path.join(root, file.path);
@@ -2831,7 +2926,7 @@ async function startHttpBridge(): Promise<void> {
     if (req.method === "GET" && req.url?.split("?")[0] === "/.well-known/mcp") {
       res.writeHead(200, { "content-type": "application/json" }).end(
         JSON.stringify({
-          serverInfo: { name: "motion-mcp", version: "0.1.0" },
+          serverInfo: { name: "motion-mcp", version: VERSION },
           transport: "http-tool-bridge",
           tools: Object.keys(handlers).sort()
         })
@@ -2934,4 +3029,6 @@ function requestAllowed(clientKey: string): boolean {
 register3DTools(server, resolveRoot);
 
 await startHttpBridge();
+// A person who runs this by hand sees nothing otherwise. stdout belongs to the protocol.
+if (process.stdin.isTTY) process.stderr.write(`${HELP}\nWaiting for an MCP client. Press Ctrl+C to stop.\n`);
 await server.connect(new StdioServerTransport());

@@ -1,3 +1,5 @@
+import { promises as fs } from "node:fs";
+import path from "node:path";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
@@ -28,12 +30,13 @@ import { emitThreejsAnimation } from "@motion-mcp/emitter-threejs";
 import { emitUnityAnimation } from "@motion-mcp/emitter-unity";
 import { consumeCredits } from "@motion-mcp/credits-ledger";
 import { nowIso, stableId } from "@motion-mcp/shared-types";
-import { writeDiff } from "./internals.js";
+import { toUnifiedDiff, writeDiff } from "./internals.js";
 
-// Global 3D Backend Registry
+// Global 3D Backend Registry. getBestAvailable() returns the first available
+// backend in registration order, so real backends are registered before the
+// always-available procedural mock, which stays the fallback.
 const registry = new BackendRegistry();
 const mockBackend = new MockBackend();
-registry.register(mockBackend);
 
 // Try to register kimodo backend if configured
 const kimodoBin = process.env.KIMODO_BIN_PATH || "kimodo";
@@ -47,6 +50,7 @@ if (kimodoModel) {
     })
   );
 }
+registry.register(mockBackend);
 
 function jsonResult(data: unknown) {
   return {
@@ -69,7 +73,7 @@ export function register3DTools(
     {
       title: "Generate 3D motion",
       description:
-        "Generate realistic 3D skeletal animation from a natural language prompt using local motion diffusion (kimodo.cpp or compatible backend). Returns SMPL-X22 joint rotations retargetable to any humanoid rig.",
+        "Generate 3D skeletal motion from a text prompt. Uses kimodo.cpp when it is installed and configured, and otherwise a small set of procedural moves; the receipt names which one ran. Returns SMPL-X22 joint rotations that can be retargeted to a humanoid rig.",
       inputSchema: {
         rootPath: z.string().optional(),
         prompt: z
@@ -137,7 +141,7 @@ export function register3DTools(
     "list_3d_models",
     {
       title: "List 3D models",
-      description: "List available motion diffusion model weights from local storage and configured backends.",
+      description: "List motion model weights found in local storage and in the configured backends. None are bundled.",
       inputSchema: {
         rootPath: z.string().optional()
       }
@@ -237,7 +241,7 @@ export function register3DTools(
         return jsonResult({
           format: "bvh",
           content: bvhString,
-          summary: `Exported BVH with ${motion.frameCount} frames.`
+          summary: `Exported BVH with ${motion.frameCount} frames and ${motion.skeleton.joints.length} joints. Bone lengths are nominal: the motion carries rotations, not a rest pose.`
         });
       }
 
@@ -366,7 +370,7 @@ export function register3DTools(
     "blend_3d_motions",
     {
       title: "Blend 3D motions",
-      description: "Perform spherical linear interpolation (SLERP) to blend seamlessly between loop boundaries of a motion.",
+      description: "Smooth the seam between the end and the start of a looping motion with spherical interpolation (SLERP).",
       inputSchema: {
         rootPath: z.string().optional(),
         prompt: z.string().default("walk"),
@@ -486,7 +490,7 @@ export function register3DTools(
               scene: artboard
             });
 
-      const diffId = stableId("diff_3d", `${assetPath}_${motionPrompt}`);
+      const diffId = stableId("diff_3d", `${framework}_${assetPath}_${motionPrompt}`);
       await writeDiff(root, {
         diffId,
         rootPath: root,
@@ -496,7 +500,7 @@ export function register3DTools(
         creditsConsumed: 12,
         validationStatus: { ok: true },
         files,
-        unifiedDiff: files.map((f) => `--- ${f.path}\n+++ ${f.path}\n${f.content}`).join("\n"),
+        unifiedDiff: toUnifiedDiff(files),
         createdAt: nowIso()
       });
 
@@ -544,23 +548,28 @@ export function register3DTools(
     "import_fbx_animation",
     {
       title: "Import FBX animation metadata",
-      description: "Inspect FBX animation file structure and generate retargetable SceneDoc skeletal tracks.",
+      description:
+        "Identify an FBX file. Animation curves are not parsed yet: the receipt says so and names the supported routes (BVH via import_bvh, glTF via perceive_3d).",
       inputSchema: {
         rootPath: z.string().optional(),
         filePath: z.string().describe("Relative path to FBX file")
       }
     },
     async ({ rootPath, filePath }) => {
-      const root = resolveRoot(rootPath);
-      await consumeCredits(root, { amount: 8, reason: "import_fbx_animation" });
-
+      const bytes = await fs.readFile(path.resolve(resolveRoot(rootPath), filePath));
       return jsonResult({
-        ok: true,
+        ok: false,
         file: filePath,
-        status: "indexed",
-        detectedSkeleton: "Generic Humanoid",
-        message: "FBX animation curves staged into SceneDoc candidate pool."
+        status: "unsupported",
+        container: fbxContainer(bytes),
+        message:
+          "FBX animation curves are not parsed yet, so nothing was imported. Export the clip as BVH and call import_bvh, or as glTF and call perceive_3d."
       });
     }
   );
+}
+
+function fbxContainer(bytes: Buffer): string {
+  if (bytes.subarray(0, 20).toString("latin1") === "Kaydara FBX Binary  ") return `binary FBX ${bytes.readUInt32LE(23) / 1000}`;
+  return /^\s*;\s*FBX/.test(bytes.subarray(0, 200).toString("latin1")) ? "ASCII FBX" : "not an FBX file";
 }

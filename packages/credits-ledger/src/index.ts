@@ -27,6 +27,37 @@ interface LedgerState {
 
 const DEFAULT_FREE_CREDITS = 500;
 
+/**
+ * Credits only limit anything when whoever runs the server asked for a limit.
+ * Out of the box they are a usage counter: it tops itself up, so a local,
+ * open-source install never runs dry in the middle of a job.
+ */
+function limitConfigured(state: LedgerState): boolean {
+  return state.plan !== "local-dev" || Boolean(process.env.MOTION_MCP_INITIAL_CREDITS || billingUrl());
+}
+
+function ensureFunds(state: LedgerState, amount: number): void {
+  if (state.credits >= amount) return;
+  if (limitConfigured(state)) throw insufficientCredits(amount, state.credits);
+  const grant = Math.ceil((amount - state.credits) / DEFAULT_FREE_CREDITS) * DEFAULT_FREE_CREDITS;
+  state.credits += grant;
+  state.entries.push({
+    id: stableId("ledger", `top-up:${state.entries.length}`),
+    delta: grant,
+    reason: "automatic local top-up (no limit configured)",
+    balanceAfter: state.credits,
+    createdAt: nowIso()
+  });
+}
+
+/** Credits are a local counter, so say how to go on instead of dead-ending the agent. */
+function insufficientCredits(needed: number, available: number): Error {
+  return new Error(
+    `Insufficient credits: need ${needed}, available ${available}. This is a local counter in .motion-mcp/credits.json; ` +
+      "delete that file to start over, and set MOTION_MCP_INITIAL_CREDITS first if you want a larger grant."
+  );
+}
+
 export async function getCreditBalance(rootPath: string): Promise<CreditBalance> {
   const state = await readLedger(rootPath);
   return {
@@ -43,11 +74,7 @@ export async function consumeCredits(
     return getCreditBalance(rootPath);
   }
   const state = await readLedger(rootPath);
-  if (state.credits < debit.amount) {
-    throw new Error(
-      `Insufficient credits: need ${debit.amount}, available ${state.credits}.`
-    );
-  }
+  ensureFunds(state, debit.amount);
   state.credits -= debit.amount;
   state.entries.push({
     id: stableId("ledger", `${debit.reason}:${nowIso()}`),
@@ -72,11 +99,7 @@ export async function reserveCredits(
     throw new Error("Credit reservations must be greater than zero.");
   }
   const state = await readLedger(rootPath);
-  if (state.credits < debit.amount) {
-    throw new Error(
-      `Insufficient credits: need ${debit.amount}, available ${state.credits}.`
-    );
-  }
+  ensureFunds(state, debit.amount);
   const reservation: CreditReservation = {
     reservationId: stableId("reservation", `${debit.reason}:${debit.refId ?? ""}:${nowIso()}`),
     amount: debit.amount,
@@ -181,12 +204,15 @@ export async function grantCredits(
   };
 }
 
-export function purchaseCreditsUrl(): { url: string } {
-  const stripeCheckout = process.env.MOTION_MCP_STRIPE_CHECKOUT_URL;
-  const stripePortal = process.env.MOTION_MCP_STRIPE_PORTAL_URL;
-  return {
-    url: stripeCheckout ?? stripePortal ?? "https://example.com/motion-mcp/billing"
-  };
+function billingUrl(): string | undefined {
+  return process.env.MOTION_MCP_STRIPE_CHECKOUT_URL || process.env.MOTION_MCP_STRIPE_PORTAL_URL || undefined;
+}
+
+export function purchaseCreditsUrl(): { url: string | null; note?: string } {
+  const url = billingUrl();
+  return url
+    ? { url }
+    : { url: null, note: "Nothing to buy: this server has no billing set up, and credits are only a local usage counter." };
 }
 
 async function readLedger(rootPath: string): Promise<LedgerState> {
