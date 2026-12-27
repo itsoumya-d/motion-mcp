@@ -75,7 +75,7 @@ export async function scanCodebase(rootPath: string): Promise<CodebaseScanResult
   const framework = choosePrimaryFramework(frameworks);
   const componentFiles = await Promise.all(
     files
-      .filter((file) => COMPONENT_EXTENSIONS.has(path.extname(file)))
+      .filter((file) => COMPONENT_EXTENSIONS.has(path.extname(file)) && !isTypeDeclaration(file))
       .map((file) => analyzeComponentFile(root, file, framework))
   );
 
@@ -114,6 +114,11 @@ export async function scanCodebase(rootPath: string): Promise<CodebaseScanResult
 
   await writeMotionFile(root, "scan.json", result);
   return result;
+}
+
+/** `next-env.d.ts` and friends mention image modules but hold no code. */
+function isTypeDeclaration(file: string): boolean {
+  return /\.d\.[cm]?ts$/.test(file);
 }
 
 async function readDependencies(root: string, warnings: string[]): Promise<DependencyMap> {

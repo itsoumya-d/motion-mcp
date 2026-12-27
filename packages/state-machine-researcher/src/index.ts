@@ -777,6 +777,7 @@ function bindingsForSurface(surface: PageSurface, viewModel: MotionViewModel): M
     property: property.name,
     targetPart: targetFor(property),
     source: property.source,
+    type: property.type,
     description: `${property.name} binds ${surface.name} app data to ${targetFor(property)}.`
   }));
 }

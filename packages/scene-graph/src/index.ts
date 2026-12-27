@@ -40,6 +40,7 @@ export {
   componentStateModel,
   focusStateMachine,
   gestureScore,
+  machineClips,
   normalizeStateName
 } from "./component-model.js";
 export type { ComponentStateModel, ComponentStateModelOptions } from "./component-model.js";

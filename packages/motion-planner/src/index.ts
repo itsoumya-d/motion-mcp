@@ -50,19 +50,25 @@ export async function planMicrointeractions(
   const scan = await loadOrScan(root);
   const assets = await loadOrIndex(root);
   const concept = await loadConcept(root);
+  const request = parseRequest(input);
+  request.demoteUnmatched = [...assets.assets.map(assetText), ...scan.componentFiles.filter(isMotionSurface).map(componentText)].some(
+    (text) => matchRequest(request, text).boost > 0
+  );
   const candidates: MotionPlanItem[] = [
-    ...planForAssets(scan, assets, concept, input),
-    ...planForComponents(scan, assets, concept, input)
+    ...planForAssets(scan, assets, concept, request),
+    ...planForComponents(scan, assets, concept, request)
   ];
   const deduped = dedupeByTarget(candidates)
     .sort((a, b) => b.premiumScore - a.premiumScore)
     .slice(0, 20);
+  const notes = requestNotes(request, deduped);
   const result: MotionPlanResult = {
-    planId: stableId("plan", `${root}:${input.brief ?? ""}:${nowIso()}`),
+    planId: stableId("plan", JSON.stringify([root, input.brief ?? "", input.focusArea ?? "", deduped])),
     rootPath: root,
     plan: deduped,
     totalEstimatedCredits: deduped.reduce((sum, item) => sum + item.estimatedCredits, 0),
-    createdAt: nowIso()
+    createdAt: nowIso(),
+    ...(notes.length > 0 ? { notes } : {})
   };
   await fs.mkdir(path.join(root, ".motion-mcp"), { recursive: true });
   await fs.writeFile(path.join(root, ".motion-mcp", "plan.json"), `${JSON.stringify(result, null, 2)}\n`, "utf8");
@@ -87,10 +93,11 @@ function planForAssets(
   scan: CodebaseScanResult,
   assets: AssetIndexResult,
   concept: ProjectConcept | undefined,
-  input: PlanMicrointeractionsInput
+  request: PlanRequest
 ): MotionPlanItem[] {
   return assets.assets.map((asset) => {
-    const score = scoreAsset(asset, input, concept);
+    const match = matchRequest(request, assetText(asset));
+    const score = clamp(scoreAsset(asset, concept) + match.boost);
     const trigger = triggerForAsset(asset);
     const complexity = asset.type === "svg" && (asset.pathTree?.length ?? 0) > 8 ? "high" : score > 80 ? "medium" : "low";
     return {
@@ -100,7 +107,7 @@ function planForAssets(
       framework: scan.framework,
       runtime: runtimeForFramework(scan.framework, scan.animationLibsPresent),
       interactionIdea: ideaForAsset(asset, trigger, concept),
-      whyItMatters: whyAssetMatters(asset, concept),
+      whyItMatters: `${whyAssetMatters(asset, concept)}${match.reason}`,
       suggestedTrigger: trigger,
       premiumScore: score,
       estimatedCredits: creditsFor(complexity, asset.type === "svg" ? asset.semanticLabels.length : 1),
@@ -113,10 +120,11 @@ function planForComponents(
   scan: CodebaseScanResult,
   assets: AssetIndexResult,
   concept: ProjectConcept | undefined,
-  input: PlanMicrointeractionsInput
+  request: PlanRequest
 ): MotionPlanItem[] {
-  return scan.componentFiles.map((component) => {
-    const score = scoreComponent(component, input, concept);
+  return scan.componentFiles.filter(isMotionSurface).map((component) => {
+    const match = matchRequest(request, componentText(component));
+    const score = clamp(scoreComponent(component, concept) + match.boost);
     const trigger = triggerForComponent(component);
     const complexity = component.usesSvg || component.usesLottie || component.usesRive ? "medium" : "low";
     return {
@@ -125,7 +133,7 @@ function planForComponents(
       framework: component.framework === "unknown" ? scan.framework : component.framework,
       runtime: runtimeForFramework(component.framework === "unknown" ? scan.framework : component.framework, scan.animationLibsPresent),
       interactionIdea: ideaForComponent(component, trigger, assets),
-      whyItMatters: whyComponentMatters(component, concept),
+      whyItMatters: `${whyComponentMatters(component, concept)}${match.reason}`,
       suggestedTrigger: trigger,
       premiumScore: score,
       estimatedCredits: creditsFor(complexity, component.detectedElements.length),
@@ -134,12 +142,127 @@ function planForComponents(
   });
 }
 
-function scoreAsset(
-  asset: AssetInfo,
-  input: PlanMicrointeractionsInput,
-  concept?: ProjectConcept
-): number {
-  const haystack = `${asset.path} ${asset.semanticLabels.join(" ")} ${input.brief ?? ""} ${input.focusArea ?? ""}`.toLowerCase();
+/**
+ * Whether a scanned file can carry motion. The scanner also lists files that
+ * merely declare an upper-case constant; plain .ts/.js without markup, test
+ * and story files, and code this tool generated are not opportunities.
+ */
+function isMotionSurface(component: ComponentFile): boolean {
+  if (component.path.startsWith(".motion-mcp/")) return false;
+  if (/\.d\.[cm]?ts$|[._-](test|spec|stories|story)\.[jt]sx?$|(^|\/)__(tests|mocks)__\//.test(component.path)) return false;
+  if (/\.[jt]s$/.test(component.path)) return component.detectedElements.length > 0 || Boolean(component.uses3d);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Brief and focus area
+// ---------------------------------------------------------------------------
+
+interface PlanRequest {
+  /** What was asked for, by input name; empty when neither input was given. */
+  sources: Array<{ name: "brief" | "focusArea"; text: string; words: string[] }>;
+  /** Set when something matches: the rest then steps back so the match can lead. */
+  demoteUnmatched: boolean;
+}
+
+/** Words that mean the same surface, so "payment" finds a checkout button. */
+const RELATED_WORDS: string[][] = [
+  ["button", "cta", "submit", "send", "buy", "checkout", "pay", "payment", "purchase", "order", "cart"],
+  ["nav", "navigation", "tab", "tabs", "menu", "sidebar", "header"],
+  ["card", "pricing", "plan", "plans", "price"],
+  ["modal", "sheet", "dialog", "drawer", "popup"],
+  ["counter", "score", "streak", "badge", "xp", "points", "reward", "rewards"],
+  ["loading", "loader", "spinner", "skeleton", "progress"],
+  ["success", "check", "complete", "done", "confirmation"],
+  ["error", "warning", "alert", "fail", "failure"],
+  ["empty", "blank", "zero"],
+  ["logo", "brand", "branding", "mark"],
+  ["heart", "like", "favorite", "bookmark", "star"],
+  ["login", "signin", "signup", "auth", "onboarding"],
+  ["settings", "preferences", "profile", "account"]
+];
+
+const FILLER_WORDS = new Set(
+  (
+    "the and for with that this from into onto our your their its are was has have make makes making feel feels feeling " +
+    "look looks great good nice better best more most very really please want wants need needs should would could can will " +
+    "add adding use using get app apps page pages screen screens website site flow flows area section component components " +
+    "animation animations animate animated motion interaction interactions micro microinteractions improve polish " +
+    "premium delightful smooth subtle all any some one when while where what which who how not only just"
+  ).split(" ")
+);
+
+function parseRequest(input: PlanMicrointeractionsInput): PlanRequest {
+  const sources: PlanRequest["sources"] = [];
+  for (const name of ["brief", "focusArea"] as const) {
+    const text = input[name]?.trim();
+    if (!text) continue;
+    sources.push({ name, text, words: wordsOf(text).filter((word) => word.length > 2 && !FILLER_WORDS.has(word)) });
+  }
+  return { sources, demoteUnmatched: false };
+}
+
+/** Splits prose, paths, and camelCase names into lower-case words. */
+function wordsOf(text: string): string[] {
+  return [
+    ...new Set(
+      text
+        .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+        .toLowerCase()
+        .split(/[^\p{L}\p{N}]+/u)
+        .filter(Boolean)
+    )
+  ];
+}
+
+function sameWord(a: string, b: string): boolean {
+  return a === b || a === `${b}s` || b === `${a}s` || (Math.min(a.length, b.length) >= 5 && (a.startsWith(b) || b.startsWith(a)));
+}
+
+/**
+ * Scores one candidate against the request. Naming the surface counts most,
+ * a related surface counts some, and the focus area outweighs the brief.
+ */
+function matchRequest(request: PlanRequest, candidateText: string): { boost: number; reason: string } {
+  const own = wordsOf(candidateText);
+  let boost = 0;
+  const matched: string[] = [];
+  for (const { name, words } of request.sources) {
+    let best = 0;
+    for (const word of words) {
+      const direct = own.some((candidate) => sameWord(candidate, word));
+      const related = RELATED_WORDS.some(
+        (group) => group.some((entry) => sameWord(entry, word)) && group.some((entry) => own.includes(entry))
+      );
+      if (direct || related) matched.push(word);
+      best = Math.max(best, direct ? 30 : related ? 15 : 0);
+    }
+    boost += name === "focusArea" ? best * 1.5 : best;
+  }
+  if (boost === 0 && request.demoteUnmatched) boost = -20;
+  return { boost, reason: matched.length > 0 ? ` Matches your request: ${[...new Set(matched)].join(", ")}.` : "" };
+}
+
+function requestNotes(request: PlanRequest, plan: MotionPlanItem[]): string[] {
+  return request.sources.flatMap(({ name, text, words }) => {
+    if (words.length === 0) return [`${name} "${text}" names no surface to look for, so it did not change the ranking.`];
+    const hits = plan.filter((item) => words.some((word) => item.whyItMatters.includes("Matches your request:") && item.whyItMatters.includes(word)));
+    return hits.length > 0
+      ? [`${name}: ${hits.length} of ${plan.length} items match (${words.join(", ")}) and rank higher.`]
+      : [`${name}: nothing in the scanned files or assets matches ${words.join(", ")}; the ranking is by general leverage.`];
+  });
+}
+
+function assetText(asset: AssetInfo): string {
+  return `${asset.path} ${asset.semanticLabels.join(" ")}`;
+}
+
+function componentText(component: ComponentFile): string {
+  return `${component.path} ${component.exportedComponents.join(" ")} ${component.localComponents.join(" ")} ${component.detectedElements.join(" ")}`;
+}
+
+function scoreAsset(asset: AssetInfo, concept?: ProjectConcept): number {
+  const haystack = assetText(asset).toLowerCase();
   let score = 45;
   if (asset.type === "svg") score += 15;
   if (/logo|brand|mark/.test(haystack)) score += 25;
@@ -151,12 +274,8 @@ function scoreAsset(
   return clamp(score);
 }
 
-function scoreComponent(
-  component: ComponentFile,
-  input: PlanMicrointeractionsInput,
-  concept?: ProjectConcept
-): number {
-  const haystack = `${component.path} ${component.exportedComponents.join(" ")} ${component.localComponents.join(" ")} ${component.detectedElements.join(" ")} ${input.brief ?? ""} ${input.focusArea ?? ""}`.toLowerCase();
+function scoreComponent(component: ComponentFile, concept?: ProjectConcept): number {
+  const haystack = componentText(component).toLowerCase();
   let score = 40;
   if (/button|cta|submit|send|buy|checkout/.test(haystack)) score += 25;
   if (/nav|tab|menu|sidebar/.test(haystack)) score += 15;

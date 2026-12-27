@@ -14,6 +14,7 @@ import {
   type FileChange,
   type GenerateAnimationOptions,
   type MotionPlanItem,
+  type MotionPropertyType,
   type SvgNodeInfo,
   commentText,
   generatedComponentName,
@@ -250,6 +251,12 @@ function bindingEventFor(property: string): string | undefined {
   return undefined;
 }
 
+function dataType(type: MotionPropertyType | undefined): string {
+  if (type === "number") return "number";
+  if (type === "string" || type === "color" || type === "enum" || type === "image") return "string";
+  return "boolean";
+}
+
 interface BindingSurface {
   propsField: string;
   docNote: string;
@@ -261,14 +268,15 @@ interface BindingSurface {
 /** Typed `data` prop plus the effect that turns it into MotionEvents. */
 function emitBindingSurface(scene: SceneArtboard | undefined): BindingSurface {
   // One property may drive several parts; it is still one prop.
-  const properties = [...new Set((scene?.bindings ?? []).map((binding) => binding.property))];
+  const types = new Map((scene?.bindings ?? []).map((binding) => [binding.property, dataType(binding.type)]));
+  const properties = [...types.keys()];
   if (properties.length === 0) return { propsField: "", docNote: "", effectSource: "", drivesState: false };
 
   const driven = properties.flatMap((property) => {
     const event = bindingEventFor(property);
     return event ? [{ property, event }] : [];
   });
-  const propsField = `\n  data?: {\n${properties.map((property) => `    ${propertyKey(property)}?: boolean;`).join("\n")}\n  };`;
+  const propsField = `\n  data?: {\n${properties.map((property) => `    ${propertyKey(property)}?: ${types.get(property)};`).join("\n")}\n  };`;
   if (driven.length === 0) return { propsField, docNote: "", effectSource: "", drivesState: false };
   const dependencies = driven.map(({ property }) => `data?.${propertyAccess(property).replace(/^\./, "")}`).join(", ");
   return {

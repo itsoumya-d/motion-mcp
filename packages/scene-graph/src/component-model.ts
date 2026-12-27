@@ -14,6 +14,7 @@ export interface ComponentStateModel {
   /** State the host's `active` prop maps to, when the scene has one. */
   activeState?: string;
   hoverState?: string;
+  pressedState?: string;
   successState?: string;
   errorState?: string;
   disabledState?: string;
@@ -78,6 +79,7 @@ export function componentStateModel(
     initialState,
     activeState: find("active", /^(active|selected|liked)/),
     hoverState: find("hover", /^(hover|focused)/),
+    pressedState: find("pressed", /^press/),
     successState: find("success", /^success/),
     errorState: find("error", /^error/),
     disabledState: find("disabled", /^disabled/),
@@ -104,6 +106,9 @@ function closeTransitionGaps(model: ComponentStateModel, hover: boolean): void {
     (transitions[from] ??= {})[event] = to;
   };
 
+  // Some researched layers name their gesture states but draw no edges to them.
+  if (model.hoverState && targetsOf("pointerEnter").length === 0) fallback(initialState, "pointerEnter", model.hoverState);
+  if (model.pressedState && targetsOf("pressIn").length === 0) fallback(initialState, "pressIn", model.pressedState);
   const hovered = targetsOf("pointerEnter");
   const pressed = targetsOf("pressIn");
   for (const state of pressed) fallback(state, "pressOut", (hover ? hovered[0] : undefined) ?? initialState);
@@ -155,6 +160,14 @@ export function focusStateMachine(
     ...scene,
     stateMachines: [chosen, ...scene.stateMachines.filter((machine) => machine !== chosen)]
   };
+}
+
+/** Clips of a machine's states, for judging how well it fits an artwork. */
+export function machineClips(scene: SceneArtboard, machine: SceneStateMachine): SceneClip[] {
+  return machine.states.flatMap((state) => {
+    const clip = state.clipId ? scene.clips[state.clipId] : undefined;
+    return clip ? [clip] : [];
+  });
 }
 
 /** How much of a machine a pointer can drive: its hover and press edges. */
