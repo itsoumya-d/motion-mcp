@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import ts from "typescript";
 import { emitReactAnimation } from "../packages/emitter-react/src/index.ts";
+import { emitReactNativeAnimation } from "../packages/emitter-react-native/src/index.ts";
 import {
   collapseToWrapperScene,
   compileAmbientLifeScene,
@@ -177,6 +178,18 @@ test("svg output keeps inherited paint, group transforms, translucency, and ever
   const [logo] = emitReactAnimation({ planItem: planItemFor("logo.svg"), asset: svgAsset("logo.svg", LOGO_SVG), options: {} });
   assert.match(logo!.content, /<motion\.circle [^>]*fill="none"/, "fill=none on the root still applies");
   assert.doesNotMatch(logo!.content, /Differs from the source SVG/);
+});
+
+test("react-native artwork is fully drawn at rest", () => {
+  const nativeFor = (d: string): string => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 900"><path d="${d}"/></svg>`;
+    return emitReactNativeAnimation({ planItem: planItemFor("a.svg", "expo"), asset: svgAsset("a.svg", svg), options: {} })[0]!.content;
+  };
+  const code = nativeFor("M0 0H300V400h-300z m10 10 l30 40");
+  assert.match(code, /const draw = useSharedValue\(1\);/, "1 is fully drawn; 0 would hide the icon until it is pressed");
+  assert.match(code, /const DASH = 1450;/, "one dash spans the whole path: 300+400+300+400, then 50");
+  assert.match(nativeFor("M0 0C0 100 100 100 100 0"), /const DASH = 300;/, "curves are bounded by their control polygon");
+  assert.match(code, /strokeDasharray=\{DASH\}/);
 });
 
 test("generated names stay unique when routes share a file name", () => {

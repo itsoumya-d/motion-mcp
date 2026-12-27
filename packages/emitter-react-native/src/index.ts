@@ -52,6 +52,9 @@ function emitComponent(componentName: string, input: ReactNativeEmitterInput): s
   const isResting = restingStates.map((state) => `state === ${JSON.stringify(state)}`).join(" || ");
   const onState = (state: string | undefined, effect: string): string =>
     state ? `\n    if (!reducedMotion && state === ${JSON.stringify(state)}) {\n      ${effect}\n    }` : "";
+  const redraw = "draw.value = withSequence(withTiming(0, { duration: 0 }), withTiming(1, { duration: 460, easing: Easing.out(Easing.cubic) }));";
+  // One dash has to cover the longest path, or the artwork shows gaps at rest.
+  const dash = Math.ceil(Math.max(...(paths.length > 0 ? paths.map((node) => node.attrs.d ?? "") : [FALLBACK_PATH]).map(pathLengthBound), 1));
 
   return `import * as React from "react";
 import { AccessibilityInfo, Pressable } from "react-native";
@@ -66,6 +69,9 @@ import Animated, {
 } from "react-native-reanimated";
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
+
+/** At least as long as the longest path, so the draw-in covers all of it. */
+const DASH = ${dash};
 
 type MotionState = ${unionOf(states.all)};
 type MotionEvent = ${unionOf([
@@ -94,7 +100,8 @@ export function ${componentName}({ active = false, onPress, size = 96, color = "
   const [reducedMotion, setReducedMotion] = React.useState(false);
   const [localState, setLocalState] = React.useState<MotionState>(restingState);
   const state = motionState ?? localState;
-  const progress = useSharedValue(active ? 1 : 0);
+  const emphasis = useSharedValue(active ? 1 : 0);
+  const draw = useSharedValue(1);
   const scale = useSharedValue(1);
   const shake = useSharedValue(0);
 
@@ -107,11 +114,11 @@ export function ${componentName}({ active = false, onPress, size = 96, color = "
   }, [restingState]);
 
   React.useEffect(() => {
-    progress.value = withTiming(${isResting} ? 0 : 1, {
+    emphasis.value = withTiming(${isResting} ? 0 : 1, {
       duration: reducedMotion ? 0 : 460,
       easing: Easing.out(Easing.cubic)
-    });${onState(states.success, "scale.value = withSequence(withTiming(1.08, { duration: 140 }), withTiming(1, { duration: 260 }));")}${onState(states.error, "shake.value = withSequence(withTiming(-3, { duration: 60 }), withTiming(3, { duration: 80 }), withTiming(0, { duration: 100 }));")}
-  }, [state, progress, reducedMotion, scale, shake]);
+    });${onState(states.active === states.initial ? undefined : states.active, redraw)}${onState(states.success, "scale.value = withSequence(withTiming(1.08, { duration: 140 }), withTiming(1, { duration: 260 }));")}${onState(states.error, "shake.value = withSequence(withTiming(-3, { duration: 60 }), withTiming(3, { duration: 80 }), withTiming(0, { duration: 100 }));")}
+  }, [state, draw, emphasis, reducedMotion, scale, shake]);
 
   const send = (event: MotionEvent) => {
     if (motionState) return;
@@ -124,8 +131,8 @@ ${model ? emitSceneSend(states) : CLASSIC_SEND}
   }));
 
   const animatedProps = useAnimatedProps(() => ({
-    strokeDashoffset: 220 - progress.value * 220,
-    opacity: 0.68 + progress.value * 0.32
+    strokeDashoffset: DASH - draw.value * DASH,
+    opacity: 0.68 + emphasis.value * 0.32
   }));
 
   return (
@@ -217,6 +224,7 @@ function collectPaths(asset: AssetInfo | undefined): { paths: PathNode[]; omissi
     ["circle", "ellipse", "rect", "line", "polygon", "polyline", "text", "image"].includes(node.tag)
   );
   const omissions = [
+    ...(paths.length > 0 ? ["paths are outlined in the color prop"] : []),
     ...(others.length > 0 ? [`${others.length} non-path element${others.length === 1 ? "" : "s"} not drawn`] : []),
     ...(paths.length > MAX_PATHS ? [`paths after the first ${MAX_PATHS} not drawn`] : [])
   ];
@@ -227,6 +235,40 @@ function flattenVisible(node: SvgNodeInfo): SvgNodeInfo[] {
   return node.hidden ? [] : [node, ...node.children.flatMap(flattenVisible)];
 }
 
+/** Upper bound for a path's length: curves count as their control polygon, arcs as a full turn. */
+function pathLengthBound(d: string): number {
+  const ARITY: Record<string, number> = { m: 2, l: 2, h: 1, v: 1, c: 6, s: 4, q: 4, t: 2, a: 7, z: 0 };
+  let [x, y, startX, startY, length] = [0, 0, 0, 0, 0];
+  const lineTo = (nextX: number, nextY: number): void => {
+    length += Math.hypot(nextX - x, nextY - y);
+    [x, y] = [nextX, nextY];
+  };
+  for (const [, command, body] of d.matchAll(/([a-zA-Z])([^a-zA-Z]*(?:[eE][-+]?\d+[^a-zA-Z]*)*)/g)) {
+    const type = command!.toLowerCase();
+    const relative = command === type;
+    const numbers = (body!.match(/[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g) ?? []).map(Number);
+    if (type === "z") lineTo(startX, startY);
+    const arity = ARITY[type];
+    if (!arity) continue;
+    for (let index = 0; index + arity <= numbers.length; index += arity) {
+      const args = numbers.slice(index, index + arity);
+      const [originX, originY] = relative ? [x, y] : [0, 0];
+      if (type === "h") lineTo(originX + args[0]!, y);
+      else if (type === "v") lineTo(x, originY + args[0]!);
+      else if (type === "a") {
+        length += 2 * Math.PI * Math.max(Math.abs(args[0]!), Math.abs(args[1]!));
+        lineTo(originX + args[5]!, originY + args[6]!);
+      } else if (type === "m" && index === 0) {
+        [x, y] = [originX + args[0]!, originY + args[1]!];
+        [startX, startY] = [x, y];
+      } else {
+        for (let pair = 0; pair < args.length; pair += 2) lineTo(originX + args[pair]!, originY + args[pair + 1]!);
+      }
+    }
+  }
+  return length;
+}
+
 function emitAnimatedPath(node: PathNode, index: number): string {
   const pathSource = `<AnimatedPath
             ${jsxAttribute("d", node.attrs.d ?? "")}
@@ -235,7 +277,7 @@ function emitAnimatedPath(node: PathNode, index: number): string {
             strokeWidth={4}
             strokeLinecap="round"
             strokeLinejoin="round"
-            strokeDasharray={220}
+            strokeDasharray={DASH}
             animatedProps={animatedProps}
             opacity={${Math.max(0.38, 1 - index * 0.04).toFixed(2)}}
           />`;
