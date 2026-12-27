@@ -1,0 +1,22 @@
+{
+  "healthy": {
+    "health": { "status": "ok" },
+    "lifecycle": { "state": "Counting", "active_model": "yolo26-v3" },
+    "counts": {
+      "zone_id": "line-1",
+      "cumulative": 1485,
+      "uncertainty_flagged": false,
+      "confidence": 0.94
+    }
+  },
+  "degraded": {
+    "health": { "status": "ok" },
+    "lifecycle": { "state": "Degraded", "active_model": "yolo26-v3" },
+    "counts": {
+      "zone_id": "line-2",
+      "cumulative": 312,
+      "uncertainty_flagged": true,
+      "confidence": 0.42
+    }
+  }
+}

@@ -317,3 +317,18 @@ function safeCSharpClassName(file: string): string {
 function escapeComment(value: string): string {
   return value.replace(/\*\//g, "* /").replace(/\r?\n/g, " ");
 }
+
+export {
+  DEFAULT_CALIBRATION_POLICY,
+  computeHorizontalFovFromLens,
+  computeVerticalFovFromHorizontal,
+  computeViewingHorizontalFov,
+  verifySceneCalibration
+} from "./sceneCalibration.js";
+export type {
+  CalibrationCheckResult,
+  CalibrationTolerancePolicy,
+  CameraCalibrationSpec,
+  DisplayCalibrationProfile,
+  SceneQcManifest
+} from "./sceneCalibration.js";
