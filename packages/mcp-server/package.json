@@ -68,7 +68,7 @@
     "@motion-mcp/svg-parser": "workspace:*",
     "@motion-mcp/validator": "workspace:*",
     "@motion-mcp/vectorizer": "workspace:*",
-    "zod": "^3.24.1"
+    "zod": "^4.6.6"
   },
   "repository": {
     "type": "git",

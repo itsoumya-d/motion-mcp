@@ -1281,7 +1281,7 @@ server.registerTool(
     inputSchema: {
       rootPath: z.string().optional(),
       snapshotPath: z.string().optional().describe("Path to the bridge snapshot JSON, relative to the project root."),
-      snapshot: z.record(z.unknown()).optional().describe("Or pass the parsed snapshot object inline."),
+      snapshot: z.record(z.string(), z.unknown()).optional().describe("Or pass the parsed snapshot object inline."),
       name: z.string().optional().describe("Name for the imported component (defaults to the Figma file name).")
     }
   },
