@@ -1,8 +1,21 @@
 {
   "name": "@motion-mcp/scene-graph",
-  "version": "0.1.0",
+  "version": "0.3.1",
+  "description": "SceneDoc: an open, diff-friendly JSON format for UI animation, with a compiler, validator and sampler.",
+  "keywords": [
+    "animation",
+    "motion",
+    "mcp",
+    "codex",
+    "claude-code",
+    "keyframes",
+    "state-machine"
+  ],
   "license": "Apache-2.0",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {

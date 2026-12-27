@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { promises as fs } from "node:fs";
 import http from "node:http";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { timingSafeEqual } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -119,9 +120,31 @@ import {
 } from "./forge.js";
 import { register3DTools } from "./tools-3d.js";
 
+const { version: VERSION } = createRequire(import.meta.url)("../package.json") as { version: string };
+
+const HELP = `motion-mcp ${VERSION}
+An MCP server for coding agents. It speaks MCP over stdin and stdout, so an agent starts it for you:
+
+  Claude Code   claude mcp add motion-mcp -- npx -y @motion-mcp/server
+  Codex         codex mcp add motion-mcp -- npx -y @motion-mcp/server
+  Other apps    command "npx", args ["-y", "@motion-mcp/server"]
+
+It works on the folder it is started in. Set MOTION_MCP_ROOT to point it somewhere else.
+Docs: https://github.com/itsoumya-d/motion-mcp
+`;
+
+if (process.argv.includes("--version") || process.argv.includes("-v")) {
+  process.stdout.write(`${VERSION}\n`);
+  process.exit(0);
+}
+if (process.argv.includes("--help") || process.argv.includes("-h")) {
+  process.stdout.write(HELP);
+  process.exit(0);
+}
+
 const server = new McpServer({
   name: "motion-mcp",
-  version: "0.1.0"
+  version: VERSION
 });
 
 const quiver = new QuiverProvider();
@@ -2903,7 +2926,7 @@ async function startHttpBridge(): Promise<void> {
     if (req.method === "GET" && req.url?.split("?")[0] === "/.well-known/mcp") {
       res.writeHead(200, { "content-type": "application/json" }).end(
         JSON.stringify({
-          serverInfo: { name: "motion-mcp", version: "0.1.0" },
+          serverInfo: { name: "motion-mcp", version: VERSION },
           transport: "http-tool-bridge",
           tools: Object.keys(handlers).sort()
         })
@@ -3006,4 +3029,6 @@ function requestAllowed(clientKey: string): boolean {
 register3DTools(server, resolveRoot);
 
 await startHttpBridge();
+// A person who runs this by hand sees nothing otherwise. stdout belongs to the protocol.
+if (process.stdin.isTTY) process.stderr.write(`${HELP}\nWaiting for an MCP client. Press Ctrl+C to stop.\n`);
 await server.connect(new StdioServerTransport());

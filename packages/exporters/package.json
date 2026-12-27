@@ -1,7 +1,20 @@
 {
   "name": "@motion-mcp/exporters",
-  "version": "0.1.0",
+  "version": "0.3.1",
+  "description": "Exports SceneDoc animations to Lottie JSON and self-contained animated SVG.",
+  "keywords": [
+    "animation",
+    "motion",
+    "mcp",
+    "codex",
+    "claude-code",
+    "lottie",
+    "svg"
+  ],
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
