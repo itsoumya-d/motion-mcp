@@ -6,6 +6,7 @@ import type {
   SceneRig,
   SceneTrack
 } from "@motion-mcp/scene-graph";
+import { stableId } from "@motion-mcp/shared-types";
 
 // Types from kimodo-bridge — imported as structural types to avoid circular deps
 interface SmplxJoint {
@@ -47,6 +48,8 @@ interface MotionSequence3D {
 export function motionToSceneClips(motion: MotionSequence3D): Record<string, SceneClip> {
   const fps = motion.fps || 30;
   const durationMs = motion.durationMs || (motion.frameCount / fps) * 1000;
+  // SceneDoc keyframe times are milliseconds into the clip.
+  const frameTimeMs = (frame: SmplxFrame): number => round((frame.frameIndex / motion.frameCount) * durationMs);
   const tracks: SceneTrack[] = [];
 
   if (motion.frames.length === 0) {
@@ -62,7 +65,7 @@ export function motionToSceneClips(motion: MotionSequence3D): Record<string, Sce
       const jr = frame.jointRotations.find((r) => r.jointName === jointName);
       if (!jr) continue;
       keys.push({
-        t: frame.frameIndex / motion.frameCount,
+        t: frameTimeMs(frame),
         value: [...jr.quaternion], // [x, y, z, w]
         easing: "linear"
       });
@@ -85,7 +88,7 @@ export function motionToSceneClips(motion: MotionSequence3D): Record<string, Sce
       targetPart: "bone_pelvis",
       property: "translateX",
       keys: motion.frames.map((f) => ({
-        t: f.frameIndex / motion.frameCount,
+        t: frameTimeMs(f),
         value: f.rootTranslation[0],
         easing: "linear" as const
       }))
@@ -94,7 +97,7 @@ export function motionToSceneClips(motion: MotionSequence3D): Record<string, Sce
       targetPart: "bone_pelvis",
       property: "translateY",
       keys: motion.frames.map((f) => ({
-        t: f.frameIndex / motion.frameCount,
+        t: frameTimeMs(f),
         value: f.rootTranslation[1],
         easing: "linear" as const
       }))
@@ -103,14 +106,14 @@ export function motionToSceneClips(motion: MotionSequence3D): Record<string, Sce
       targetPart: "bone_pelvis",
       property: "translateZ",
       keys: motion.frames.map((f) => ({
-        t: f.frameIndex / motion.frameCount,
+        t: frameTimeMs(f),
         value: f.rootTranslation[2],
         easing: "linear" as const
       }))
     });
   }
 
-  const clipId = `clip_3d_${Date.now()}`;
+  const clipId = stableId("clip_3d", contentKey(motion));
   return {
     [clipId]: {
       clipId,
@@ -120,6 +123,15 @@ export function motionToSceneClips(motion: MotionSequence3D): Record<string, Sce
       tracks
     }
   };
+}
+
+/** Identifies a motion by what it contains, not by when it was made. */
+function contentKey(motion: MotionSequence3D): string {
+  return JSON.stringify([motion.prompt, motion.fps, motion.durationMs, motion.frames]);
+}
+
+function round(value: number): number {
+  return Number(value.toFixed(3));
 }
 
 /**
@@ -176,7 +188,7 @@ export function motionToArtboard(motion: MotionSequence3D, name: string): SceneA
   const stateId = `state_${name.replace(/\s+/g, "_").toLowerCase()}`;
 
   return {
-    artboardId: `artboard_3d_${Date.now()}`,
+    artboardId: stableId("artboard_3d", `${name}:${contentKey(motion)}`),
     name,
     is3d: true,
     sceneType: "3d",
