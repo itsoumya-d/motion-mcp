@@ -50,6 +50,7 @@ import {
   type AssetIndexResult,
   type AssetInfo,
   type AssetLaneDecision,
+  type CodebaseScanResult,
   type FileChange,
   type FrameworkKind,
   type GeneratedMotionDiff,
@@ -2024,7 +2025,7 @@ async function generateAnimation(
   const targetAsset = asset ?? assets?.assets.find((candidate) => candidate.id === planItem.assetId);
   const sourceFile = targetAsset?.path ?? planItem.file;
   const componentName = generatedComponentName(sourceFile, await motionTargetFiles(root));
-  const notes = unusedOptionNotes(options);
+  const notes = [...(await missingDependencyNotes(root, framework)), ...unusedOptionNotes(options)];
   let sceneArtboard = await sceneForPlanItem(root, planItem, componentId);
   // The emitters' built-in template has no data prop; as a scene it can carry bindings.
   if (!sceneArtboard && (await loadStoredBindings(root, componentId)).length > 0) {
@@ -2055,7 +2056,9 @@ async function generateAnimation(
   }
 
   const staged = await findStagedDiff(root, { componentId, framework, files });
-  if (staged) return { ...staged, creditsConsumed: 0, alreadyStaged: true };
+  if (staged) {
+    return { ...staged, creditsConsumed: 0, alreadyStaged: true, notes: notes.length > 0 ? notes : undefined };
+  }
 
   const credits = planItem.estimatedCredits;
   await consumeCredits(root, {
@@ -2082,6 +2085,24 @@ async function generateAnimation(
   };
   await writeDiff(root, diff);
   return diff;
+}
+
+const RUNTIME_PACKAGES: Partial<Record<FrameworkKind, string[]>> = {
+  react: ["framer-motion"],
+  next: ["framer-motion"],
+  "react-native": ["react-native-reanimated", "react-native-svg"],
+  expo: ["react-native-reanimated", "react-native-svg"]
+};
+
+/** Generated code imports these, so applying it without them breaks the build. */
+async function missingDependencyNotes(root: string, framework: FrameworkKind): Promise<string[]> {
+  const scan = await loadOptionalJson<CodebaseScanResult>(root, "scan.json");
+  if (!scan) return [];
+  const installed = { ...scan.deps.dependencies, ...scan.deps.devDependencies, ...scan.deps.peerDependencies };
+  const missing = (RUNTIME_PACKAGES[framework] ?? []).filter((name) => !(name in installed));
+  return missing.length > 0
+    ? [`package.json does not list ${missing.join(" or ")}, which the generated code imports. Install ${missing.length === 1 ? "it" : "them"} before applying.`]
+    : [];
 }
 
 /** Options that are accepted but do not reach the emitters: say so instead of ignoring them. */

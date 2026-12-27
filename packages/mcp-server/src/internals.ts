@@ -29,7 +29,12 @@ export async function readDiff(root: string, diffId: string): Promise<GeneratedM
  * unchanged project therefore names the diff that is already staged.
  */
 export function diffIdFor(diff: Pick<GeneratedMotionDiff, "componentId" | "framework" | "files">): string {
-  const files = diff.files.map(({ path: file, mode, content }) => [file, mode, content]);
+  // A staged SceneDoc records when it was made; that is metadata, not content.
+  const files = diff.files.map(({ path: file, mode, content }) => [
+    file,
+    mode,
+    file.endsWith(".json") ? content.replace(/"(createdAt|sceneId)": "[^"]*"/g, "") : content
+  ]);
   return stableId("diff", JSON.stringify([diff.componentId, diff.framework, files]));
 }
 

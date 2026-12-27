@@ -200,6 +200,7 @@ test("an imported Figma scene is what later tools play", () =>
       connections: [{ fromFrameId: "a", toFrameId: "b", trigger: "ON_HOVER", animationType: "SMART_ANIMATE", durationMs: 240, easing: "GENTLE" }]
     };
     const imported = await ok(client, "import_figma_scene", { snapshot, name: "card" });
+    assert.equal((await ok(client, "import_figma_scene", { snapshot, name: "card" })).diffId, imported.diffId);
     const capture = await ok(client, "capture_gif", { componentId: imported.assetId });
     assert.ok(capture.frames > 0);
     const diff = await ok(client, "generate_animation", { componentId: imported.assetId });
@@ -244,4 +245,16 @@ test("import_fbx_animation never claims an import it did not do", () =>
     assert.equal(receipt.ok, false);
     assert.equal(receipt.status, "unsupported");
     assert.equal(receipt.container, "ASCII FBX");
+  }));
+
+test("generate_animation names the packages the project still needs", () =>
+  withApp("next-app", async (root, client) => {
+    const animate = async (): Promise<{ notes?: string[] }> => {
+      await ok(client, "scan_codebase");
+      const { plan } = await ok(client, "plan_microinteractions");
+      return ok(client, "generate_animation", { componentId: plan[0].componentId });
+    };
+    assert.equal((await animate()).notes, undefined);
+    await writeFile(path.join(root, "package.json"), JSON.stringify({ dependencies: { next: "15", react: "19" } }), "utf8");
+    assert.match((await animate()).notes!.join(" "), /does not list framer-motion/);
   }));
