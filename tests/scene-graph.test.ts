@@ -206,3 +206,17 @@ test("validateSceneDoc catches broken references", () => {
   assert.ok(result.errors.some((error) => error.includes("initial state missing")));
   assert.ok(result.errors.some((error) => error.includes("from-state nope")));
 });
+
+test("compiled clips hold every key they contain and loop without a seam", () => {
+  const state = EXPERIENCE.layers[0].states[0]!;
+  for (const name of ["Active", "Selected", "Hover", "Pressed", "Loading", "Progress Blend"]) {
+    for (const loop of [false, true]) {
+      const clip = clipFromStateNode({ ...state, name, loop, controlledParts: ["*"] });
+      for (const { property, keys } of clip.tracks) {
+        const last = keys[keys.length - 1]!;
+        assert.ok(last.t <= clip.durationMs, `${name}.${property} ends at ${last.t}ms in a ${clip.durationMs}ms clip`);
+        if (loop) assert.equal(last.value, keys[0]!.value, `${name}.${property} loops back to its first value`);
+      }
+    }
+  }
+});

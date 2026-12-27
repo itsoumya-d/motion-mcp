@@ -36,6 +36,14 @@ export { compileAmbientLifeScene } from "./ambient.js";
 export type { MotionDocJson, SceneValidationResult } from "./compile.js";
 export type { AmbientLifeSpec } from "./ambient.js";
 export {
+  collapseToWrapperScene,
+  componentStateModel,
+  focusStateMachine,
+  gestureScore,
+  normalizeStateName
+} from "./component-model.js";
+export type { ComponentStateModel, ComponentStateModelOptions } from "./component-model.js";
+export {
   TEMPERAMENT_PRESETS,
   applyTemperamentToClip,
   applyTemperamentToDoc,

@@ -876,3 +876,11 @@ export interface Motion3DModelInfo {
   capabilities: string[];
 }
 
+
+export {
+  commentText,
+  generatedComponentName,
+  jsxAttribute,
+  propertyAccess,
+  propertyKey
+} from "./codegen.js";
