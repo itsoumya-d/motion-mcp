@@ -27,6 +27,14 @@ interface LedgerState {
 
 const DEFAULT_FREE_CREDITS = 500;
 
+/** Credits are a local counter, so say how to go on instead of dead-ending the agent. */
+function insufficientCredits(needed: number, available: number): Error {
+  return new Error(
+    `Insufficient credits: need ${needed}, available ${available}. This is a local counter in .motion-mcp/credits.json; ` +
+      "delete that file to start over, and set MOTION_MCP_INITIAL_CREDITS first if you want a larger grant."
+  );
+}
+
 export async function getCreditBalance(rootPath: string): Promise<CreditBalance> {
   const state = await readLedger(rootPath);
   return {
@@ -44,9 +52,7 @@ export async function consumeCredits(
   }
   const state = await readLedger(rootPath);
   if (state.credits < debit.amount) {
-    throw new Error(
-      `Insufficient credits: need ${debit.amount}, available ${state.credits}.`
-    );
+    throw insufficientCredits(debit.amount, state.credits);
   }
   state.credits -= debit.amount;
   state.entries.push({
@@ -73,9 +79,7 @@ export async function reserveCredits(
   }
   const state = await readLedger(rootPath);
   if (state.credits < debit.amount) {
-    throw new Error(
-      `Insufficient credits: need ${debit.amount}, available ${state.credits}.`
-    );
+    throw insufficientCredits(debit.amount, state.credits);
   }
   const reservation: CreditReservation = {
     reservationId: stableId("reservation", `${debit.reason}:${debit.refId ?? ""}:${nowIso()}`),
