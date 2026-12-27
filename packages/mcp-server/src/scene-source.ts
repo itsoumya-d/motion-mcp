@@ -24,7 +24,7 @@ import type {
   StateMachineExperienceResult
 } from "@motion-mcp/shared-types";
 import { nowIso } from "@motion-mcp/shared-types";
-import { loadOptionalJson } from "./internals.js";
+import { loadOptionalJson, readAssetSource } from "./internals.js";
 
 export interface LoadedScene {
   doc: SceneDoc;
@@ -52,7 +52,7 @@ export async function loadSceneForAsset(root: string, componentId: string): Prom
   if (!asset || asset.type !== "svg") {
     throw new Error(`No indexed SVG asset found for ${componentId}. Run scan_assets or generate an asset first.`);
   }
-  const svgSource = await readAsset(root, asset);
+  const svgSource = await readAssetSource(root, asset.path);
 
   const own = await loadOwnScene(root, asset);
   if (own) {
@@ -165,7 +165,7 @@ export async function buildAmbientFallbackDoc(root: string, componentId: string)
       `No indexed SVG asset, plan item, or scanned component found for ${componentId}. Run scan_codebase, scan_assets, or plan_microinteractions first.`
     );
   }
-  const svgSource = await readAsset(root, asset);
+  const svgSource = await readAssetSource(root, asset.path);
   const anatomy = analyzeSvgAnatomy(svgSource);
   const artboard = compileAmbientLifeScene({
     artboardId: `ambient_${asset.id}`,
@@ -180,6 +180,30 @@ export async function buildAmbientFallbackDoc(root: string, componentId: string)
     base: stem(asset.path),
     surface: "artwork",
     note: "No researched scene exists for this asset, so its ambient scene is used, not the template code in the staged diff."
+  };
+}
+
+/** A SceneDoc staged under .motion-mcp/, such as generate_motion_from_prompt or apply_temperament write. */
+export async function loadStagedScene(root: string, scenePath: string): Promise<LoadedScene> {
+  const base = path.join(root, ".motion-mcp");
+  const file = path.resolve(root, scenePath);
+  if (!file.startsWith(`${base}${path.sep}`)) {
+    throw new Error(`scenePath must be a staged SceneDoc under .motion-mcp/, not ${scenePath}.`);
+  }
+  let doc: SceneDoc;
+  try {
+    doc = JSON.parse(await fs.readFile(file, "utf8")) as SceneDoc;
+  } catch {
+    throw new Error(`No readable SceneDoc at ${scenePath}.`);
+  }
+  if (!doc.artboards?.[0]) throw new Error(`${scenePath} is not a SceneDoc: it has no artboards.`);
+  const drawn = Boolean((doc.artboards[0] as { sourceSvg?: string }).sourceSvg);
+  if (!drawn) attachSource(doc.artboards[0], PLACEHOLDER_SVG);
+  return {
+    doc,
+    base: stem(file),
+    surface: drawn ? "artwork" : "placeholder",
+    note: drawn ? undefined : `${scenePath} has no artwork: the motion was checked on a placeholder card.`
   };
 }
 
@@ -323,14 +347,6 @@ async function loadOwnScene(root: string, asset: AssetInfo): Promise<SceneDoc | 
     return JSON.parse(await fs.readFile(path.join(root, asset.scenePath), "utf8")) as SceneDoc;
   } catch {
     return undefined;
-  }
-}
-
-async function readAsset(root: string, asset: AssetInfo): Promise<string> {
-  try {
-    return await fs.readFile(path.join(root, asset.path), "utf8");
-  } catch {
-    throw new Error(`Asset file missing on disk: ${asset.path}`);
   }
 }
 

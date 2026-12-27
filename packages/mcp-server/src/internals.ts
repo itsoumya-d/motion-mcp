@@ -43,6 +43,41 @@ export async function findStagedDiff(
   return staged && JSON.stringify(staged.files) === JSON.stringify(diff.files) ? staged : undefined;
 }
 
+/**
+ * Component a diff's review tools should look at. Some diffs have no single
+ * 2D component; the error then says what to call instead.
+ */
+export async function componentIdForDiff(root: string, diffId: string): Promise<string> {
+  const diff = await readDiff(root, diffId);
+  if (diff.componentIds?.length) {
+    throw new Error(
+      `Diff ${diffId} stages ${diff.componentIds.length} components. Call this tool once per componentId: ${diff.componentIds.join(", ")}.`
+    );
+  }
+  if (diffId.startsWith("diff_3d_")) {
+    throw new Error(
+      `Diff ${diffId} holds 3D skeletal motion, which has no headless renderer here. Read its files with preview_animation and check the motion in your app after apply_motion_diff.`
+    );
+  }
+  return diff.componentId;
+}
+
+/** Text of an asset file, or of the staged diff that would create it. */
+export async function readAssetSource(root: string, assetPath: string): Promise<string> {
+  try {
+    return await fs.readFile(path.join(root, assetPath), "utf8");
+  } catch {
+    const dir = path.join(root, ".motion-mcp", "diffs");
+    const staged = (await fs.readdir(dir).catch(() => [])).filter((file) => file.endsWith(".json")).sort();
+    for (const file of staged) {
+      const diff = await readDiff(root, file.slice(0, -".json".length)).catch(() => undefined);
+      const change = diff?.files.find((candidate) => candidate.path === assetPath);
+      if (change) return change.content;
+    }
+    throw new Error(`Asset file missing on disk: ${assetPath}`);
+  }
+}
+
 export async function writeDiff(root: string, diff: GeneratedMotionDiff): Promise<void> {
   const dir = path.join(root, ".motion-mcp", "diffs");
   await fs.mkdir(dir, { recursive: true });

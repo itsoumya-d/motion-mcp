@@ -34,25 +34,26 @@ import {
   type LoadExternalBuffer
 } from "@motion-mcp/perception-engine";
 import { nowIso, type AssetIndexResult, type AssetInfo } from "@motion-mcp/shared-types";
-import { readDiff } from "./internals.js";
-import { resolveScene, type LoadedScene } from "./scene-source.js";
+import { componentIdForDiff, readAssetSource } from "./internals.js";
+import { loadStagedScene, resolveScene, type LoadedScene } from "./scene-source.js";
 
 export interface SceneTargetInput {
   diffId?: string;
   componentId?: string;
+  /** A SceneDoc staged under .motion-mcp/, instead of a component. */
+  scenePath?: string;
 }
 
 async function loadSceneForTarget(
   root: string,
   input: SceneTargetInput
 ): Promise<LoadedScene & { componentId: string }> {
-  let componentId = input.componentId;
-  if (!componentId && input.diffId) {
-    const diff = await readDiff(root, input.diffId);
-    componentId = diff.componentId;
+  if (input.scenePath) {
+    return { ...(await loadStagedScene(root, input.scenePath)), componentId: input.componentId ?? input.scenePath };
   }
+  const componentId = input.componentId ?? (input.diffId ? await componentIdForDiff(root, input.diffId) : undefined);
   if (!componentId) {
-    throw new Error("Provide componentId or diffId.");
+    throw new Error("Provide componentId, diffId, or scenePath.");
   }
   return { ...(await resolveScene(root, componentId)), componentId };
 }
@@ -77,7 +78,7 @@ async function resolveSvgSource(
     const assets = await loadOptionalAssets(root);
     const asset = assets?.assets.find((candidate) => candidate.id === input.componentId);
     if (asset && asset.type === "svg") {
-      return { svgSource: await fs.readFile(path.join(root, asset.path), "utf8"), assetId: asset.id };
+      return { svgSource: await readAssetSource(root, asset.path), assetId: asset.id };
     }
   }
   throw new Error("Provide raw `svg` source or an indexed SVG `componentId`.");

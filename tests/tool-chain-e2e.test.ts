@@ -174,3 +174,74 @@ test("tools that need artwork say so instead of exporting a placeholder", () =>
     const unknown = await client.call("review_animation", { componentId: "component_nope" });
     assert.match(unknown.data, /Run scan_codebase, scan_assets, or plan_microinteractions first/);
   }));
+
+test("a staged asset can be animated and reviewed before it is applied", () =>
+  withApp("next-app", async (root, client) => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g id="badge"><circle id="ring" cx="12" cy="12" r="10" fill="#5B7CFA"/><path id="tick" d="M7 12l3 3 7-7" stroke="#fff" fill="none"/></g></svg>`;
+    const ingested = await ok(client, "ingest_svg_asset", { svg });
+    assert.equal((await ok(client, "ingest_svg_asset", { svg })).diffId, ingested.diffId, "same SVG, same staged asset");
+    const diff = await ok(client, ingested.nextTool, { componentId: ingested.asset.id });
+    const review = await ok(client, "review_animation", { diffId: diff.diffId });
+    assert.equal(review.ok, true);
+    assert.equal(Object.keys(await projectFiles(root)).some((file) => file.startsWith(".motion-mcp")), false);
+  }));
+
+test("an imported Figma scene is what later tools play", () =>
+  withApp("next-app", async (_root, client) => {
+    const rect = (x: number) => ({ id: "box", name: "Box", kind: "rect", x, y: 10, width: 40, height: 30, fill: "#7C3AED" });
+    const snapshot = {
+      version: 1,
+      source: "figma-plugin",
+      file: "Card",
+      frames: [
+        { id: "a", name: "Default", width: 120, height: 60, elements: [rect(5)] },
+        { id: "b", name: "Hover", width: 120, height: 60, elements: [rect(60)] }
+      ],
+      connections: [{ fromFrameId: "a", toFrameId: "b", trigger: "ON_HOVER", animationType: "SMART_ANIMATE", durationMs: 240, easing: "GENTLE" }]
+    };
+    const imported = await ok(client, "import_figma_scene", { snapshot, name: "card" });
+    const capture = await ok(client, "capture_gif", { componentId: imported.assetId });
+    assert.ok(capture.frames > 0);
+    const diff = await ok(client, "generate_animation", { componentId: imported.assetId });
+    assert.match(diff.files[0].content, /<motion\.rect /, "the artwork itself is generated, not an empty wrapper");
+    assert.match(diff.files[0].content, /type MotionState = "default" \| "hover"/);
+    assert.deepEqual(typecheckEmitted({ [diff.files[0].path]: diff.files[0].content }), []);
+  }));
+
+test("staged scenes can be reviewed and repaired by path", () =>
+  withApp("next-app", async (_root, client) => {
+    const generated = await ok(client, "generate_motion_from_prompt", {
+      prompt: "nervous fast shake loop",
+      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle id="dot" cx="12" cy="12" r="8" fill="#000"/></svg>`
+    });
+    const review = await ok(client, generated.nextTool, { scenePath: generated.stagedScenePath });
+    assert.match(review.stateReviewed, /shake/);
+    assert.equal((await ok(client, "auto_repair", { scenePath: generated.stagedScenePath })).ok, review.score === 100);
+    const outside = await client.call("review_animation", { scenePath: "package.json" });
+    assert.match(outside.data, /must be a staged SceneDoc under \.motion-mcp/);
+  }));
+
+test("diffs without one reviewable component say what to do instead", () =>
+  withApp("next-app", async (_root, client) => {
+    await ok(client, "scan_assets");
+    const sweep = await ok(client, "animate_app_life");
+    assert.equal((await ok(client, "animate_app_life")).diffId, sweep.diffId);
+    const review = await client.call("review_animation", { diffId: sweep.diffId });
+    assert.match(review.data, new RegExp(`once per componentId: ${sweep.components[0].componentId}`));
+    assert.equal((await ok(client, "review_animation", { componentId: sweep.components[0].componentId })).ok, true);
+
+    const rigged = await ok(client, "apply_3d_motion_to_asset", { assetPath: "public/models/hero.glb", framework: "r3f" });
+    const unity = await ok(client, "apply_3d_motion_to_asset", { assetPath: "public/models/hero.glb", framework: "unity" });
+    assert.notEqual(rigged.diffId, unity.diffId, "one framework must not replace the other's staged diff");
+    assert.match((await client.call("review_animation", { diffId: rigged.diffId })).data, /no headless renderer/);
+  }));
+
+test("import_fbx_animation never claims an import it did not do", () =>
+  withApp("next-app", async (root, client) => {
+    assert.equal((await client.call("import_fbx_animation", { filePath: "missing.fbx" })).isError, true);
+    await writeFile(path.join(root, "clip.fbx"), "; FBX 7.4.0 project file\n", "utf8");
+    const receipt = await ok(client, "import_fbx_animation", { filePath: "clip.fbx" });
+    assert.equal(receipt.ok, false);
+    assert.equal(receipt.status, "unsupported");
+    assert.equal(receipt.container, "ASCII FBX");
+  }));

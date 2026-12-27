@@ -2,11 +2,13 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { critiqueScene, loadRubric } from "@motion-mcp/critic";
 import { nowIso } from "@motion-mcp/shared-types";
-import { resolveScene } from "./scene-source.js";
+import { componentIdForDiff } from "./internals.js";
+import { loadStagedScene, resolveScene } from "./scene-source.js";
 
 export interface ReviewInput {
   diffId?: string;
   componentId?: string;
+  scenePath?: string;
   state?: string;
   maxFrames?: number;
 }
@@ -38,17 +40,15 @@ export async function reviewAnimation(
   slugifyValue?: (value: string) => string
 ): Promise<ReviewResult> {
   const slug = slugifyValue ?? defaultSlug;
-  let targetComponentId = input.componentId;
-  if (!targetComponentId && input.diffId) {
-    const { readDiff } = await import("./internals.js");
-    const diff = await readDiff(root, input.diffId);
-    targetComponentId = diff.componentId;
-  }
+  let targetComponentId = input.componentId ?? input.scenePath;
+  if (!targetComponentId && input.diffId) targetComponentId = await componentIdForDiff(root, input.diffId);
   if (!targetComponentId) {
     throw new Error("review_animation requires diffId or componentId.");
   }
 
-  const { doc, base, defaultState, note } = await resolveScene(root, targetComponentId);
+  const { doc, base, defaultState, note } = input.scenePath
+    ? await loadStagedScene(root, input.scenePath)
+    : await resolveScene(root, targetComponentId);
 
   const machine = doc.artboards[0]!.stateMachines[0];
   const stateName =

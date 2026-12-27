@@ -90,6 +90,7 @@ import {
   findStagedDiff,
   loadOptionalJson,
   motionTargetFiles,
+  readAssetSource,
   readDiff,
   toUnifiedDiff,
   upsertIndexedAsset,
@@ -908,6 +909,15 @@ server.registerTool(
   }
 );
 
+const SceneTargetSchema = {
+  diffId: z.string().optional().describe("Target the component referenced by this staged diff."),
+  componentId: z.string().optional().describe("Or target an indexed component directly."),
+  scenePath: z
+    .string()
+    .optional()
+    .describe("Or target a staged SceneDoc file, e.g. stagedScenePath from generate_motion_from_prompt or docPath from ensoul_asset.")
+};
+
 server.registerTool(
   "review_animation",
   {
@@ -918,26 +928,23 @@ server.registerTool(
       rootPath: z.string().optional(),
       diffId: z.string().optional().describe("Review the component referenced by this staged diff."),
       componentId: z.string().optional().describe("Or review an indexed component directly."),
+      scenePath: SceneTargetSchema.scenePath,
       state: z.string().optional().describe("State whose clip to review. Defaults to the machine's initial state."),
       maxFrames: z.number().int().min(2).max(24).optional().describe("Render samples for raster checks. Default 6.")
     }
   },
-  async ({ rootPath, diffId, componentId, state, maxFrames }) => {
+  async ({ rootPath, diffId, componentId, scenePath, state, maxFrames }) => {
     const root = resolveRoot(rootPath);
     await consumeCredits(root, { amount: 3, reason: "review_animation" });
     return jsonResult(await reviewAnimation(root, {
       diffId,
       componentId,
+      scenePath,
       state,
       maxFrames
     }));
   }
 );
-
-const SceneTargetSchema = {
-  diffId: z.string().optional().describe("Target the component referenced by this staged diff."),
-  componentId: z.string().optional().describe("Or target an indexed component directly.")
-};
 
 server.registerTool(
   "lint_motion_curves",
@@ -1233,8 +1240,9 @@ server.registerTool(
   }
 );
 
-function targetOf(input: Record<string, unknown>): { componentId?: string; diffId?: string } {
+function targetOf(input: Record<string, unknown>): { componentId?: string; diffId?: string; scenePath?: string } {
   return {
+    scenePath: typeof input.scenePath === "string" ? input.scenePath : undefined,
     componentId: typeof input.componentId === "string" ? input.componentId : undefined,
     diffId: typeof input.diffId === "string" ? input.diffId : undefined
   };
@@ -2252,7 +2260,7 @@ async function rigAsset(
     if (!asset || asset.type !== "svg") {
       throw new Error(`No indexed SVG asset found for ${input.componentId}. Run scan_assets or ingest one first.`);
     }
-    svgSource = await fs.readFile(path.join(root, asset.path), "utf8");
+    svgSource = await readAssetSource(root, asset.path);
     assetId = asset.id;
   }
 

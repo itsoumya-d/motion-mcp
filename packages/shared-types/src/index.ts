@@ -672,6 +672,8 @@ export interface GeneratedMotionDiff {
   files: FileChange[];
   unifiedDiff: string;
   createdAt: string;
+  /** Set when one diff stages several components; componentId then names the batch. */
+  componentIds?: string[];
   /** What the caller asked for that this diff does not do, and why. */
   notes?: string[];
   /** True when an identical diff was already staged; this is that diff, and no credits were charged again. */
