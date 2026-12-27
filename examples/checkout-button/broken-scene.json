@@ -23,7 +23,7 @@
               "keys": [
                 { "t": 480, "value": 1.12, "easing": "linear" },
                 { "t": 0, "value": 1 },
-                { "t": 1200, "value": 1 }
+                { "t": 1200, "value": 1, "easing": "easeInOut" }
               ]
             },
             {
@@ -32,7 +32,7 @@
               "keys": [
                 { "t": 0, "value": 0, "easing": "linear" },
                 { "t": 600, "value": -10, "easing": "linear" },
-                { "t": 1200, "value": -6 }
+                { "t": 1200, "value": -6, "easing": "easeInOut" }
               ]
             },
             {
@@ -41,7 +41,7 @@
               "keys": [
                 { "t": 0, "value": 0.2, "easing": "easeInOut" },
                 { "t": 600, "value": 1.6, "easing": "easeInOut" },
-                { "t": 1200, "value": 0.2 }
+                { "t": 1200, "value": 0.2, "easing": "easeInOut" }
               ]
             }
           ]

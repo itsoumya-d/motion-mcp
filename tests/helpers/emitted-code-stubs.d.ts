@@ -230,6 +230,7 @@ declare module "framer-motion" {
   export const motion: {
     div: (props: HTMLMotionProps<HTMLDivElement>) => ReactNode;
     svg: (props: SVGMotionProps<SVGSVGElement>) => ReactNode;
+    g: (props: SVGMotionProps<SVGGElement>) => ReactNode;
     circle: (props: SVGMotionProps<SVGCircleElement>) => ReactNode;
     ellipse: (props: SVGMotionProps<SVGEllipseElement>) => ReactNode;
     line: (props: SVGMotionProps<SVGLineElement>) => ReactNode;

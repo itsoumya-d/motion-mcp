@@ -84,7 +84,7 @@ export class CodePanel {
     let carries = this.carries.get(this.target);
     if (carries === undefined) this.carries.set(this.target, (carries = carriesKeyframes(this.target)));
     byId("code-note").textContent = carries
-      ? `Written by the ${this.label()} emitter from the scene above, one file for each part that moves. Edit a curve and the keyframes in here change with it.`
+      ? `Written by the ${this.label()} emitter from the scene above. Edit a curve and the keyframes in here change with it.`
       : `Written by the ${this.label()} emitter. It sets up states, input handling and its own stock motion. It does not read the keyframes yet, so editing a curve leaves this file as it is.`;
     this.text.replaceChildren(...highlight(this.files[this.fileIndex]?.content ?? ""));
   }

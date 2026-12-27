@@ -92,12 +92,18 @@ const SVG_VALUES: Record<string, string> = {
  * its own timing: tracks of one clip rarely share key times, and Framer Motion
  * drops an animation whose `times` do not line up with its keyframes.
  */
-function buildVariantLiteral(clip: SceneClip, partTokens: string[], values: Record<string, string>): VariantLiteral {
+function buildVariantLiteral(
+  clip: SceneClip,
+  partTokens: string[],
+  values: Record<string, string>,
+  plays: (targetPart: string) => boolean
+): VariantLiteral {
   const variant: VariantLiteral = {};
   const transition: VariantLiteral = {};
   for (const track of clip.tracks) {
     const property = values[track.property];
-    if (!property || !(track.targetPart === "*" || tokensMatch(track.targetPart, partTokens))) continue;
+    if (!property || !plays(track.targetPart)) continue;
+    if (track.targetPart !== "*" && !tokensMatch(track.targetPart, partTokens)) continue;
     const keyframes = keyframesFor(track, clip);
     if (!keyframes) continue;
     variant[property] = keyframes.values.length === 1 ? keyframes.values[0] : keyframes.values;
@@ -160,12 +166,13 @@ function round(value: number, digits: number): number {
 function variantsForPart(
   model: ComponentStateModel,
   partTokens: string[],
-  values: Record<string, string>
+  values: Record<string, string>,
+  plays: (targetPart: string) => boolean = () => true
 ): Record<string, VariantLiteral> {
   return Object.fromEntries(
     model.states.map((state) => {
       const clip = model.clips[state];
-      return [state, clip ? buildVariantLiteral(clip, partTokens, values) : { opacity: 1 }];
+      return [state, clip ? buildVariantLiteral(clip, partTokens, values, plays) : { opacity: 1 }];
     })
   );
 }
@@ -331,22 +338,42 @@ const PAINT_ATTRIBUTES = [
 ];
 
 interface ShapeNode {
+  kind: "shape";
   node: SvgNodeInfo;
   paint: Record<string, string>;
+  /** Scene parts an enclosing group already plays, so this shape must not repeat them. */
+  playedByGroup: string[];
 }
 
+/** An `<svg>` group the scene moves as one piece: its shapes share one pivot. */
+interface GroupNode {
+  kind: "group";
+  node: SvgNodeInfo;
+  parts: string[];
+  children: DrawnNode[];
+}
+
+type DrawnNode = ShapeNode | GroupNode;
+
 interface ShapeCollection {
+  drawing: DrawnNode[];
   shapes: ShapeNode[];
+  groups: GroupNode[];
   /** What the source has that this component does not draw, by reason. */
   omissions: string[];
 }
 
-/** Flattens the tree into drawable shapes, resolving the paint each one inherits. */
-function collectShapes(roots: SvgNodeInfo[]): ShapeCollection {
+/**
+ * Flattens the tree into drawable shapes, resolving the paint each one
+ * inherits. Groups survive only where the scene animates them by name.
+ */
+function collectShapes(roots: SvgNodeInfo[], sceneParts: string[] = []): ShapeCollection {
+  const drawing: DrawnNode[] = [];
   const shapes: ShapeNode[] = [];
+  const groups: GroupNode[] = [];
   const skipped = new Map<string, number>();
   let replacedPaints = 0;
-  const visit = (node: SvgNodeInfo, inherited: Record<string, string>): void => {
+  const visit = (node: SvgNodeInfo, inherited: Record<string, string>, into: DrawnNode[], played: string[]): void => {
     if (node.hidden) return;
     const paint = { ...inherited, ...paintOf(node) };
     if (SHAPE_ATTRIBUTES[node.tag]) {
@@ -356,15 +383,30 @@ function collectShapes(roots: SvgNodeInfo[]): ShapeCollection {
           replacedPaints += 1;
         }
       }
-      shapes.push({ node, paint });
+      const shape: ShapeNode = { kind: "shape", node, paint, playedByGroup: played };
+      shapes.push(shape);
+      into.push(shape);
     } else if (["text", "image", "foreignObject"].includes(node.tag)) {
       skipped.set(node.tag, (skipped.get(node.tag) ?? 0) + 1);
     }
-    for (const child of node.children) visit(child, paint);
+    const parts = node.children.length > 0 && node.tag !== "svg"
+      ? sceneParts.filter((part) => !played.includes(part) && tokensMatch(part, partTokensOf(node)))
+      : [];
+    if (parts.length === 0) {
+      for (const child of node.children) visit(child, paint, into, played);
+      return;
+    }
+    const group: GroupNode = { kind: "group", node, parts, children: [] };
+    for (const child of node.children) visit(child, paint, group.children, [...played, ...parts]);
+    if (group.children.length === 0) return;
+    groups.push(group);
+    into.push(group);
   };
-  for (const root of roots) visit(root, {});
+  for (const root of roots) visit(root, {}, drawing, []);
   return {
+    drawing,
     shapes,
+    groups,
     omissions: [
       ...[...skipped].map(([tag, count]) => `${count} <${tag}> element${count === 1 ? "" : "s"} not drawn`),
       ...(replacedPaints > 0
@@ -372,6 +414,10 @@ function collectShapes(roots: SvgNodeInfo[]): ShapeCollection {
         : [])
     ]
   };
+}
+
+function partTokensOf(node: SvgNodeInfo): string[] {
+  return [node.nodeId, node.id ?? "", node.semanticLabel ?? "", node.roleGuess].filter(Boolean);
 }
 
 function paintOf(node: SvgNodeInfo): Record<string, string> {
@@ -388,6 +434,19 @@ function paintOf(node: SvgNodeInfo): Record<string, string> {
   return Object.fromEntries(
     PAINT_ATTRIBUTES.filter((name) => layers[name] && layers[name] !== "inherit").map((name) => [name, layers[name]!])
   );
+}
+
+function emitDrawing(drawing: DrawnNode[], shapes: ShapeNode[], groups: GroupNode[]): string {
+  return drawing
+    .map((item) => {
+      if (item.kind === "shape") return emitShape(item, shapes.indexOf(item));
+      const name = commentText(item.node.id ?? item.node.semanticLabel ?? item.node.roleGuess);
+      return `      {/* ${name} */}
+      <motion.g variants={groupVariants(${groups.indexOf(item)})}>
+${emitDrawing(item.children, shapes, groups).replace(/^/gm, "  ")}
+      </motion.g>`;
+    })
+    .join("\n");
 }
 
 function emitShape({ node, paint }: ShapeNode, index: number): string {
@@ -425,27 +484,45 @@ const FALLBACK_SHAPE = `      <motion.path d="M80 18C114 18 142 46 142 80S114 14
 function emitAnimatedSvgComponent(componentName: string, input: ReactEmitterInput): string {
   const { asset, scene } = input;
   const model = componentStateModel(scene);
-  const { shapes, omissions } = collectShapes(asset?.pathTree ?? []);
+  const sceneParts = [
+    ...new Set(Object.values(model?.clips ?? {}).flatMap((clip) => (clip?.tracks ?? []).map((track) => track.targetPart)))
+  ].filter((part) => part !== "*");
+  const { drawing, shapes, groups, omissions } = collectShapes(asset?.pathTree ?? [], sceneParts);
   if (shapes.length > MAX_ANIMATED_SHAPES) {
     omissions.unshift(`shapes after the first ${MAX_ANIMATED_SHAPES} are drawn without animation`);
   }
   const { viewBox, width, height } = svgSize(asset);
-  const partTokenLists = shapes
-    .slice(0, MAX_ANIMATED_SHAPES)
-    .map(({ node }) => [node.nodeId, node.id ?? "", node.semanticLabel ?? "", node.roleGuess].filter(Boolean));
+  const partTables = model
+    ? shapes
+        .slice(0, MAX_ANIMATED_SHAPES)
+        .map(({ node, playedByGroup }) =>
+          variantsForPart(model, partTokensOf(node), SVG_VALUES, (part) => !playedByGroup.includes(part))
+        )
+    : [];
 
   const declarations = model
     ? `${sceneDeclarations(model)}
 
 const PART_VARIANTS: Variants[] = ${sourceLiteral(
-        (partTokenLists.length > 0 ? partTokenLists : [["*"]]).map((tokens) => variantsForPart(model, tokens, SVG_VALUES))
+        partTables.length > 0 ? partTables : [variantsForPart(model, ["*"], SVG_VALUES)]
       )};
-
+${groups.length === 0
+    ? ""
+    : `
+const GROUP_VARIANTS: Variants[] = ${sourceLiteral(
+          groups.map(({ node, parts }) =>
+            variantsForPart(model, partTokensOf(node), SVG_VALUES, (part) => parts.includes(part))
+          )
+        )};
+`}
 `
     : "";
   const partVariants = model
     ? `  const partVariants = (index: number): Variants =>
-    reducedMotion ? REDUCED_VARIANTS : PART_VARIANTS[index] ?? REDUCED_VARIANTS;`
+    reducedMotion ? REDUCED_VARIANTS : PART_VARIANTS[index] ?? REDUCED_VARIANTS;${groups.length === 0
+      ? ""
+      : `
+  const groupVariants = (index: number): Variants => (reducedMotion ? {} : GROUP_VARIANTS[index] ?? {});`}`
     : `  const partVariants = (index: number): Variants => ({
     idle: { opacity: 0.88, pathLength: 1, scale: 1, rotate: 0 },
     hover: reducedMotion ? { opacity: 1 } : { opacity: 1, pathLength: 1, scale: 1.012, transition: { ...transition, delay: index * 0.025 } },
@@ -550,7 +627,7 @@ ${partVariants}
       style={reducedMotion ? { transform: "none" } : undefined}
       {...props}
     >
-${shapes.length > 0 ? shapes.map(emitShape).join("\n") : FALLBACK_SHAPE}
+${shapes.length > 0 ? emitDrawing(drawing, shapes, groups) : FALLBACK_SHAPE}
     </motion.svg>
   );
 }

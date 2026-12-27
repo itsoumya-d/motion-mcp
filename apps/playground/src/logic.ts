@@ -25,7 +25,7 @@ import {
   type SceneKeyframe,
   type SceneTrack
 } from "@motion-mcp/scene-graph";
-import type { AssetInfo, FileChange, MotionPlanItem } from "@motion-mcp/shared-types";
+import type { AssetInfo, MotionPlanItem } from "@motion-mcp/shared-types";
 import { parseSvgDocument } from "@motion-mcp/svg-parser";
 import example from "../../../examples/checkout-button/broken-scene.json";
 
@@ -471,29 +471,6 @@ function assetOf(doc: SceneDoc): AssetInfo {
   };
 }
 
-/**
- * The React emitter wraps one element per component, so each artwork part gets
- * its own call with its own tracks. Handing it the whole scene would squeeze
- * the glow's fade and the button's bounce onto a single element.
- */
-function emitReactParts(scene: SceneArtboard, clip: SceneClip): FileChange[] {
-  const parts = [...new Set(clip.tracks.map((track) => track.targetPart))];
-  return parts.flatMap((part, index) =>
-    emitReactAnimation({
-      planItem: PLAN_ITEM,
-      options: { framework: "react" },
-      componentName: index === 0 ? "MotionPayButton" : `MotionPayButton${part.charAt(0).toUpperCase()}${part.slice(1)}`,
-      scene: {
-        ...scene,
-        clips: {
-          ...scene.clips,
-          [clip.clipId]: { ...clip, tracks: clip.tracks.filter((track) => track.targetPart === part) }
-        }
-      }
-    })
-  );
-}
-
 export interface CodeFile {
   /** Path the server would stage it at. */
   path: string;
@@ -506,7 +483,7 @@ export function emitCode(doc: SceneDoc, target: TargetId): CodeFile[] {
   const input = { planItem: { ...PLAN_ITEM, framework: target }, options: { framework: target }, scene };
   const files =
     target === "react"
-      ? emitReactParts(scene, clipOf(doc))
+      ? emitReactAnimation({ ...input, asset: assetOf(doc) })
       : target === "react-native"
         ? emitReactNativeAnimation({ ...input, asset: assetOf(doc) })
         : target === "flutter"

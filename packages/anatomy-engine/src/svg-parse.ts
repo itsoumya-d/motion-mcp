@@ -97,8 +97,17 @@ function numbers(source: string): number[] {
     .filter((n) => Number.isFinite(n));
 }
 
+/** Arc flags are one digit and may touch the next number: `a2 2 0 012 2` is `a2 2 0 0 1 2 2`. */
+function separateArcFlags(d: string): string {
+  return d.replace(/[Aa][^A-DF-Za-df-z]*/g, (segment) => {
+    const number = "[-+]?(?:\\d*\\.\\d+|\\d+\\.?)(?:[eE][-+]?\\d+)?";
+    const arc = new RegExp(`(${number})[\\s,]*(${number})[\\s,]*(${number})[\\s,]*([01])[\\s,]*([01])[\\s,]*(${number})[\\s,]*(${number})`, "g");
+    return segment.replace(arc, " $1 $2 $3 $4 $5 $6 $7");
+  });
+}
+
 export function pathPoints(d: string): Array<[number, number]> {
-  const tokens = d.match(/[A-Za-z]|-?\d*\.?\d+(?:[eE][-+]?\d+)?/g) ?? [];
+  const tokens = separateArcFlags(d).match(/[A-Za-z]|-?\d*\.?\d+(?:[eE][-+]?\d+)?/g) ?? [];
   const points: Array<[number, number]> = [];
   let cmd = "";
   let cx = 0;

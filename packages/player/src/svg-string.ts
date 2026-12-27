@@ -1,5 +1,5 @@
 import type { SvgNodeInfo } from "@motion-mcp/shared-types";
-import { flattenSvgNodes, parseSvgDocument } from "@motion-mcp/svg-parser";
+import { IDENTITY, nodeBounds, parseSvgDocument, type Matrix } from "@motion-mcp/svg-parser";
 import type { Frame } from "./player.js";
 
 /**
@@ -7,7 +7,9 @@ import type { Frame } from "./player.js";
  *
  * Matching follows the same convention as emitters: "*" targets a single root
  * wrapper group; named parts match by nodeId / id / semanticLabel / roleGuess
- * tokens. Transform properties compose into one prepended transform attribute.
+ * tokens. Transform properties compose into one prepended transform attribute,
+ * and turn and scale around the centre of the part, like the animated-SVG and
+ * Lottie exports.
  */
 export function applyFrame(sourceSvg: string, frame: Frame): string {
   const parsed = parseSvgDocument(sourceSvg);
@@ -18,41 +20,66 @@ export function applyFrame(sourceSvg: string, frame: Frame): string {
 }
 
 export function applyFrameToTree(root: SvgNodeInfo, frame: Frame): void {
-  const flat = flattenSvgNodes(root);
-  for (const node of flat) {
+  // Measure first: once a parent moves, its children's boxes are stale.
+  const pending: Array<() => void> = [];
+  const visit = (node: SvgNodeInfo, parent: Matrix, taken: string[]): void => {
     const tokens = partTokens(node);
-    const specific = Object.entries(frame).filter(([part]) => part !== "*" && tokensMatch(part, tokens));
-    const wildcard = frame["*"];
-    const merged: Record<string, number | string | number[]> = {};
-    for (const layer of [wildcard, ...specific.map(([, props]) => props)]) {
-      if (!layer) continue;
-      Object.assign(merged, layer);
+    // A part inside a part that already plays this track must not play it twice.
+    const parts = Object.keys(frame).filter((part) => part !== "*" && !taken.includes(part) && tokensMatch(part, tokens));
+    if (parts.length > 0) {
+      const props = Object.assign({}, ...parts.map((part) => frame[part])) as FrameProps;
+      const pivot = centreIn(node, parent);
+      pending.push(() => applyProps(node, props, pivot));
     }
-    if (Object.keys(merged).length === 0) continue;
-    applyProps(node, merged);
+    const own = (node.resolvedTransform as Matrix | undefined) ?? IDENTITY;
+    for (const child of node.children) visit(child, own, [...taken, ...parts]);
+  };
+  visit(root, IDENTITY, []);
+
+  const wildcard = frame["*"];
+  if (wildcard && Object.keys(wildcard).length > 0) {
+    const wrapper: SvgNodeInfo = { nodeId: "motion-root", tag: "g", roleGuess: "group", attrs: {}, children: root.children };
+    applyProps(wrapper, wildcard, centreIn(root, IDENTITY));
+    root.children = [wrapper];
   }
+  for (const apply of pending) apply();
 }
 
-function applyProps(
-  node: SvgNodeInfo,
-  props: Record<string, number | string | number[]>
-): void {
+type FrameProps = Record<string, number | string | number[]>;
+
+/** Centre of what a node draws, in the coordinates its `transform` attribute lives in. */
+function centreIn(node: SvgNodeInfo, parent: Matrix): [number, number] {
+  const box = nodeBounds(node);
+  if (!box) return [0, 0];
+  const x = (box.minX + box.maxX) / 2 - parent[4];
+  const y = (box.minY + box.maxY) / 2 - parent[5];
+  const determinant = parent[0] * parent[3] - parent[1] * parent[2];
+  if (determinant === 0) return [0, 0];
+  return [(parent[3] * x - parent[2] * y) / determinant, (parent[0] * y - parent[1] * x) / determinant];
+}
+
+function applyProps(node: SvgNodeInfo, props: FrameProps, [px, py]: [number, number]): void {
   const attrs = { ...node.attrs };
-  let tx = toNum(props.translateX ?? props.x) ?? 0;
-  let ty = toNum(props.translateY ?? props.y) ?? 0;
-  let scale = toNum(props.scale);
+  const tx = toNum(props.translateX ?? props.x) ?? 0;
+  const ty = toNum(props.translateY ?? props.y) ?? 0;
+  const scale = toNum(props.scale);
   const sx = toNum(props.scaleX);
   const sy = toNum(props.scaleY);
   const rotate = toNum(props.rotate);
 
-  const parts: string[] = [];
-  if (tx !== 0 || ty !== 0) parts.push(`translate(${round(tx)} ${round(ty)})`);
-  if (rotate) parts.push(`rotate(${round(rotate)})`);
+  const turns: string[] = [];
+  if (rotate) turns.push(`rotate(${round(rotate)})`);
   if (scale !== undefined || sx !== undefined || sy !== undefined) {
     const sxv = round(sx ?? scale ?? 1);
-    const syv = round(sy ?? scale ?? sx ?? scale ?? 1);
-    if (!(sxv === 1 && syv === 1)) parts.push(`scale(${sxv} ${syv})`);
+    const syv = round(sy ?? scale ?? sx ?? 1);
+    if (!(sxv === 1 && syv === 1)) turns.push(`scale(${sxv} ${syv})`);
   }
+  const pivoted = turns.length > 0 && (px !== 0 || py !== 0);
+  const parts: string[] = [];
+  if (tx !== 0 || ty !== 0) parts.push(`translate(${round(tx)} ${round(ty)})`);
+  if (pivoted) parts.push(`translate(${round(px)} ${round(py)})`);
+  parts.push(...turns);
+  if (pivoted) parts.push(`translate(${round(-px)} ${round(-py)})`);
 
   if (parts.length > 0) {
     const motion = parts.join(" ");

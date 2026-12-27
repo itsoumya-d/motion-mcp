@@ -10,6 +10,10 @@ export { transformToMatrix, applyMatrix, multiply, IDENTITY } from "./transforms
 export type { Matrix } from "./transforms.js";
 export { parseCssRules, matchingDeclarations } from "./css.js";
 export type { CssRule } from "./css.js";
+export { arcToCubics, pathToBezier, separateArcFlags } from "./path-bezier.js";
+export type { BezierSubPath } from "./path-bezier.js";
+export { nodeBounds } from "./bounds.js";
+export type { SvgBounds } from "./bounds.js";
 
 export interface SvgGradientStop {
   offset: string;

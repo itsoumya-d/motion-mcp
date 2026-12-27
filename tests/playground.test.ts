@@ -177,15 +177,14 @@ test("all four emitters write code for the broken and the repaired scene", async
   }
 });
 
-test("the React files hold each part's own keyframes", async () => {
-  const [button, glow, ...rest] = emitCode((await repair(exampleScene())).finalDoc, "react");
+test("the React file holds each part's own keyframes", async () => {
+  const [button, ...rest] = emitCode((await repair(exampleScene())).finalDoc, "react");
   assert.equal(rest.length, 0);
   assert.equal(button!.name, "MotionPayButton.tsx");
-  assert.equal(glow!.name, "MotionPayButtonGlow.tsx");
-  const compact = (text: string): string => text.replace(/\s+/g, "");
-  assert.ok(compact(button!.content).includes('"scale":[1,1.12,1],"y":[0,-10,0]'));
-  assert.ok(compact(glow!.content).includes('"opacity":[0.2,1,0.2]'));
-  assert.ok(!compact(button!.content).includes('"opacity":[0.2'), "the button must not fade with its glow");
+  const compact = button!.content.replace(/\s+/g, "");
+  const [glow, face] = compact.slice(compact.indexOf("constGROUP_VARIANTS")).split('"scale":');
+  assert.ok(glow!.includes('"opacity":[0.2,1,0.2]'));
+  assert.ok(face!.startsWith('[1,1.12,1],"y":[0,-10,0]'), "the button must not fade with its glow");
 });
 
 test("the setup lines name the published server package", () => {
