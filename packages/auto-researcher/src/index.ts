@@ -92,7 +92,7 @@ export async function autoResearchMotion(input: AutoResearchMotionInput): Promis
     contextPackId: contextPacks.find((pack) => pack.opportunityIds.includes(opportunity.opportunityId))?.contextPackId
   }));
   const result: AutoResearchMotionResult = {
-    researchId: stableId("autoresearch", `${root}:${input.brief ?? ""}:${nowIso()}`),
+    researchId: stableId("autoresearch", `${root}:${input.brief ?? ""}`),
     rootPath: root,
     brief: input.brief,
     sources,
