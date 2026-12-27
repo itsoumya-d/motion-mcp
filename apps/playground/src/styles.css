@@ -683,6 +683,7 @@ figcaption {
   position: absolute;
   left: calc(var(--at) * 100%);
   translate: -50% 0;
+  white-space: nowrap;
 }
 
 /* Thumb centre and curve time line up: the track runs half a thumb past each end. */
@@ -1076,6 +1077,7 @@ code {
 
 .setup dl > div {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   padding-block: 12px;
   border-top: 1px solid var(--line-strong);

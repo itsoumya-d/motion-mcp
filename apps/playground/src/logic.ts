@@ -514,8 +514,8 @@ export function carriesKeyframes(target: TargetId): boolean {
 export const REPO_URL = "https://github.com/itsoumya-d/motion-mcp";
 
 export const SETUP: ReadonlyArray<{ id: string; label: string; code: string }> = [
-  { id: "claude", label: "Claude Code", code: "claude mcp add motion-mcp -- npx -y @motion-mcp/server" },
   { id: "codex", label: "Codex", code: "codex mcp add motion-mcp -- npx -y @motion-mcp/server" },
+  { id: "claude", label: "Claude Code", code: "claude mcp add motion-mcp -- npx -y @motion-mcp/server" },
   {
     id: "json",
     label: "Cursor and others",
