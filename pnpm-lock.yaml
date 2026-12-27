@@ -72,6 +72,40 @@ importers:
         specifier: ~5.8.3
         version: 5.8.3
 
+  apps/playground:
+    dependencies:
+      '@motion-mcp/critic':
+        specifier: workspace:*
+        version: link:../../packages/critic
+      '@motion-mcp/emitter-flutter':
+        specifier: workspace:*
+        version: link:../../packages/emitter-flutter
+      '@motion-mcp/emitter-react':
+        specifier: workspace:*
+        version: link:../../packages/emitter-react
+      '@motion-mcp/emitter-react-native':
+        specifier: workspace:*
+        version: link:../../packages/emitter-react-native
+      '@motion-mcp/emitter-unity':
+        specifier: workspace:*
+        version: link:../../packages/emitter-unity
+      '@motion-mcp/scene-graph':
+        specifier: workspace:*
+        version: link:../../packages/scene-graph
+      '@motion-mcp/shared-types':
+        specifier: workspace:*
+        version: link:../../packages/shared-types
+      '@motion-mcp/svg-parser':
+        specifier: workspace:*
+        version: link:../../packages/svg-parser
+    devDependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vite:
+        specifier: ^6.0.7
+        version: 6.4.3(@types/node@22.19.20)(lightningcss@1.27.0)(terser@5.48.0)(tsx@4.22.4)
+
   apps/web:
     dependencies:
       framer-motion:
