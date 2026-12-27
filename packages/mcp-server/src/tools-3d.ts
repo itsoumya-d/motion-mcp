@@ -73,7 +73,7 @@ export function register3DTools(
     {
       title: "Generate 3D motion",
       description:
-        "Generate realistic 3D skeletal animation from a natural language prompt using local motion diffusion (kimodo.cpp or compatible backend). Returns SMPL-X22 joint rotations retargetable to any humanoid rig.",
+        "Generate 3D skeletal motion from a text prompt. Uses kimodo.cpp when it is installed and configured, and otherwise a small set of procedural moves; the receipt names which one ran. Returns SMPL-X22 joint rotations that can be retargeted to a humanoid rig.",
       inputSchema: {
         rootPath: z.string().optional(),
         prompt: z
@@ -141,7 +141,7 @@ export function register3DTools(
     "list_3d_models",
     {
       title: "List 3D models",
-      description: "List available motion diffusion model weights from local storage and configured backends.",
+      description: "List motion model weights found in local storage and in the configured backends. None are bundled.",
       inputSchema: {
         rootPath: z.string().optional()
       }
@@ -370,7 +370,7 @@ export function register3DTools(
     "blend_3d_motions",
     {
       title: "Blend 3D motions",
-      description: "Perform spherical linear interpolation (SLERP) to blend seamlessly between loop boundaries of a motion.",
+      description: "Smooth the seam between the end and the start of a looping motion with spherical interpolation (SLERP).",
       inputSchema: {
         rootPath: z.string().optional(),
         prompt: z.string().default("walk"),

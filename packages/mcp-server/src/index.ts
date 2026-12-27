@@ -1011,7 +1011,7 @@ server.registerTool(
   {
     title: "Judge against reference",
     description:
-      "Vision-judge pass: headless-renders the state to frames and scores aliveness 0-100 against the rubric threshold. Default provider is deterministic mock heuristics; gemini/claude providers plug in via rubric.judge.provider once wired.",
+      "Vision-judge pass: headless-renders the state to frames and scores aliveness 0-100 against the rubric threshold. The default provider is deterministic heuristics; set rubric.judge.provider to gemini or claude, with that provider's API key, for a vision model.",
     inputSchema: {
       rootPath: z.string().optional(),
       ...SceneTargetSchema,
