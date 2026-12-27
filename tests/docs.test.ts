@@ -36,7 +36,7 @@ test("one version everywhere, with a changelog entry", () => {
   const server = json("packages/mcp-server/package.json");
   assert.equal(registry.name, server.mcpName);
   assert.deepEqual(registry.packages.map(({ identifier, version }) => [identifier, version]), [[server.name, version]]);
-  assert.match(read("CHANGELOG.md"), new RegExp(`^## ${version.replaceAll(".", "\\.")} `, "m"));
+  assert.match(read("CHANGELOG.md"), new RegExp(`^## ${version.replaceAll(".", "\\.")}( |$)`, "m"));
 });
 
 test("every workflow asks for the pnpm that package.json pins", () => {

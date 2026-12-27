@@ -4,7 +4,7 @@ All notable changes to Motion MCP are documented here. Versions follow
 semver per workspace package; the server package (`@motion-mcp/server`,
 bin `motion-mcp`) leads the version line.
 
-## 0.3.1 — unreleased
+## 0.3.1
 
 The first version to reach npm since 0.1.0. The 0.2.0 and 0.3.0 tags exist on
 GitHub, but their release runs stopped before publishing: the workflow asked for

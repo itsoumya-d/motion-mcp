@@ -58,7 +58,10 @@ reaching npm.
 git tag vX.Y.Z && git push origin main --tags
 ```
 
-The tag triggers `.github/workflows/release.yml`: build → typecheck → test →
+Or press **Run workflow** on the Release workflow in the Actions tab, on `main`: it
+publishes the version in `package.json` and makes the tag.
+
+Both run `.github/workflows/release.yml`: build → typecheck → test →
 `npm publish --provenance` for every workspace package → GitHub release notes.
 You need the `NPM_TOKEN` secret configured once. Run the same checks locally
 first: a version on npm can't be replaced.
