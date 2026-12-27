@@ -7,7 +7,8 @@ import {
 } from "@motion-mcp/figma-bridge";
 import type { FileChange } from "@motion-mcp/shared-types";
 import { nowIso, stableId } from "@motion-mcp/shared-types";
-import { toUnifiedDiff, writeDiff, upsertIndexedAsset } from "./internals.js";
+import { parseSvgDimensions, parseSvgTree } from "@motion-mcp/svg-parser";
+import { diffIdFor, toUnifiedDiff, writeDiff, upsertIndexedAsset } from "./internals.js";
 
 export interface FigmaImportInput {
   snapshotPath?: string;
@@ -81,7 +82,10 @@ export async function importFigmaScene(root: string, input: FigmaImportInput): P
       `states:${stateCount}`,
       `transitions:${transitionCount}`
     ],
-    sizeBytes: Buffer.byteLength(layeredSvg, "utf8")
+    sizeBytes: Buffer.byteLength(layeredSvg, "utf8"),
+    dimensions: parseSvgDimensions(layeredSvg),
+    pathTree: parseSvgTree(layeredSvg),
+    scenePath: relativeScene
   };
   await upsertIndexedAsset(root, asset);
 
@@ -89,7 +93,7 @@ export async function importFigmaScene(root: string, input: FigmaImportInput): P
     { path: relativeSvg, mode: "create", content: `${layeredSvg}\n` },
     { path: relativeScene, mode: "create", content: `${JSON.stringify(doc, null, 2)}\n` }
   ];
-  const diffId = stableId("diff", `figma:${relativeScene}:${nowIso()}`);
+  const diffId = diffIdFor({ componentId: asset.id, framework: "unknown", files });
   await writeDiff(root, {
     diffId,
     rootPath: root,

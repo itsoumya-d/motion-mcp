@@ -11,10 +11,12 @@ import type {
   GeneratedMotionDiff,
   MotionPlanResult
 } from "@motion-mcp/shared-types";
-import { nowIso, stableId } from "@motion-mcp/shared-types";
+import { generatedComponentName, nowIso } from "@motion-mcp/shared-types";
 import {
+  diffIdFor,
   emitForFramework,
   loadOptionalJson,
+  motionTargetFiles,
   toUnifiedDiff,
   writeDiff
 } from "./internals.js";
@@ -110,6 +112,7 @@ export async function animateAppLife(
   const files: FileChange[] = [];
   const components: AppLifeComponentReport[] = [];
   const intensity = input.intensity ?? "expressive";
+  const targetFiles = await motionTargetFiles(root);
 
   for (const entry of selected) {
     const namedParts = parseSvgTree(entry.svgSource)
@@ -148,7 +151,8 @@ export async function animateAppLife(
         planItem,
         asset: entry.asset,
         options: { trigger: "idle", intensity },
-        scene
+        scene,
+        componentName: generatedComponentName(entry.asset.path, targetFiles)
       })
     );
 
@@ -164,7 +168,7 @@ export async function animateAppLife(
     });
   }
 
-  const diffId = stableId("diff", `app-life:${nowIso()}`);
+  const diffId = diffIdFor({ componentId: "app-life-sweep", framework: "react", files });
   const diff: GeneratedMotionDiff = {
     diffId,
     rootPath: root,

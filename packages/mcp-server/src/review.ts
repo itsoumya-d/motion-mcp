@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { critiqueScene, loadRubric } from "@motion-mcp/critic";
 import { nowIso } from "@motion-mcp/shared-types";
-import { loadSceneForAsset, buildAmbientFallbackDoc } from "./scene-source.js";
+import { resolveScene } from "./scene-source.js";
 
 export interface ReviewInput {
   diffId?: string;
@@ -21,11 +21,14 @@ export interface ReviewResult {
   stateReviewed: string;
   reportPath: string;
   nextTool: "apply_motion_diff" | "generate_animation";
+  /** What the review looked at, when that is not the artwork with its researched scene. */
+  note?: string;
 }
 
 /**
  * C1 self-verifying loop: loads the compiled scene for a diff or component
- * (falling back to an ambient scene when no page experience exists), runs
+ * (falling back to an ambient scene for artwork, or the interaction template
+ * for code components, when no page experience exists), runs
  * structural + headless-render critique, and persists the report under
  * .motion-mcp/critiques/ so accept/reject telemetry can accumulate.
  */
@@ -45,17 +48,12 @@ export async function reviewAnimation(
     throw new Error("review_animation requires diffId or componentId.");
   }
 
-  let doc;
-  let base: string;
-  try {
-    ({ doc, base } = await loadSceneForAsset(root, targetComponentId));
-  } catch {
-    ({ doc, base } = await buildAmbientFallbackDoc(root, targetComponentId));
-  }
+  const { doc, base, defaultState, note } = await resolveScene(root, targetComponentId);
 
   const machine = doc.artboards[0]!.stateMachines[0];
   const stateName =
     input.state ??
+    defaultState ??
     machine?.states.find((candidate) => candidate.stateId === machine.initialStateId)?.name ??
     machine?.states[0]?.name ??
     "play";
@@ -80,7 +78,8 @@ export async function reviewAnimation(
     componentId: targetComponentId,
     stateReviewed: stateName,
     reportPath: reportPathRelative.split(path.sep).join("/"),
-    nextTool: report.ok ? "apply_motion_diff" : "generate_animation"
+    nextTool: report.ok ? "apply_motion_diff" : "generate_animation",
+    note
   };
 }
 
