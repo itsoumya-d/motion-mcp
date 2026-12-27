@@ -34,6 +34,9 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
+      - name: Playground
+        run: pnpm --filter @motion-mcp/playground typecheck && pnpm --filter @motion-mcp/playground build
+
       - name: Patch-review demo typecheck
         run: pnpm typecheck:patch-review
 
