@@ -61,7 +61,7 @@
         "guid": "motion-mcp-foss-united-grant",
         "status": "active",
         "name": "FOSS United Project Grant - motion-mcp",
-        "description": "INR 5,00,000 for 12 months: maintainer time plus demo/hosting costs. Milestones: (1) Publish 0.3.1 to npm and as a GitHub release; verify npx @motion-mcp/server starts cleanly; one-line install and a 10-second GIF on the first screen of the README. (2) Publish to the official MCP Registry (namespace io.github.itsoumya-d/motion-mcp), Glama and awesome-mcp-servers; CONTRIBUTING.md and 5 good-first-issues. (3) Show HN and Product Hunt launch; answer every issue within hours; ship one community-requested feature. (4) Quarterly community updates.",
+        "description": "INR 5,00,000 for 12 months: maintainer time plus demo/hosting costs. Milestones: (1) Publish 0.3.1 to npm and GitHub; verify npx @motion-mcp/server starts cleanly; one-line install and 10-second GIF on README. (2) Publish to the official MCP Registry, Glama and awesome-mcp-servers; CONTRIBUTING.md and 5 good-first-issues. (3) Show HN and Product Hunt launch; answer every issue within hours; ship one community-requested feature. (4) Quarterly community updates.",
         "amount": 500000,
         "currency": "INR",
         "frequency": "yearly",
