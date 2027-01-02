@@ -46,7 +46,7 @@
     ],
     "plans": [
       {
-        "guid": "motion-mcp-maintenance-and-launch",
+        "guid": "maintenance-and-launch",
         "status": "active",
         "name": "motion-mcp maintenance and launch",
         "description": "Publish motion-mcp 0.3.1 to npm, verify one-line npx install, publish to the official MCP Registry, and run the Show HN / Product Hunt launch with community support.",
